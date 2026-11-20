@@ -180,6 +180,10 @@ class ServiceModel {
   final int bufferMinutes;
   final int totalTimeMinutes;
   final String bookingType;
+
+  /// Slot duration mode: 'auto' | 'parallel' | 'sequential'.
+  /// In 'parallel' mode (1 Slot Dining), multiple ordered items/portions share 1 slot.
+  final String durationMode;
   final int maxConcurrentGuests;
   final String spaceLabel;
   final List<String> availableDays;
@@ -230,6 +234,7 @@ class ServiceModel {
     this.bufferMinutes = 0,
     this.totalTimeMinutes = 30,
     this.bookingType = 'appointment',
+    this.durationMode = 'auto',
     this.maxConcurrentGuests = 1,
     this.spaceLabel = 'Chairs',
     this.availableDays = const [
@@ -315,6 +320,10 @@ class ServiceModel {
     final base = originalPayablePrice;
     return hasOffer && base > 0 && sale > 0 && sale < base;
   }
+
+  bool get isParallelDuration => durationMode.toLowerCase() == 'parallel';
+  bool get isSequentialDuration => durationMode.toLowerCase() == 'sequential';
+  bool get isAutoDuration => durationMode.toLowerCase() == 'auto';
 
   factory ServiceModel.fromJson(Map<String, dynamic> json) {
     final rawPartner =
@@ -532,6 +541,10 @@ class ServiceModel {
       bufferMinutes: buf,
       totalTimeMinutes: parseInt(json['totalTimeMinutes'], dur + buf),
       bookingType: json['bookingType']?.toString() ?? 'appointment',
+      durationMode: (json['durationMode'] ?? json['duration_mode'])
+              ?.toString()
+              .toLowerCase() ??
+          'auto',
       maxConcurrentGuests: parseInt(
         json['maxConcurrentGuests'] ?? json['capacity'],
         1,
@@ -584,6 +597,7 @@ class ServiceModel {
       'bufferMinutes': bufferMinutes,
       'totalTimeMinutes': totalTimeMinutes,
       'bookingType': bookingType,
+      'durationMode': durationMode,
       'maxConcurrentGuests': maxConcurrentGuests,
       'spaceLabel': spaceLabel,
       'availableDays': availableDays,
@@ -601,6 +615,127 @@ class ServiceModel {
       'variants': variants,
       'dailyCustomSlots': dailyCustomSlots,
     };
+  }
+}
+
+/// Helper for calculating customer booking duration and parallel vs sequential modes,
+/// matching backend `slotEngine.helper.js` (`resolveBookingDurationAndType`).
+class BookingDurationHelper {
+  static const List<String> foodKeywords = [
+    'restaurant',
+    'cafe',
+    'café',
+    'food',
+    'dining',
+    'dine',
+    'bakery',
+    'bistro',
+    'eatery',
+    'canteen',
+    'beverage',
+    'fast food',
+    'hotel',
+    'sweets',
+    'juice',
+    'kitchen',
+    'catering',
+    'mandi',
+    'mandhi',
+    'biriyani',
+    'biryani',
+    'beef',
+    'chicken',
+    'meat',
+    'curry',
+    'fry',
+    'rice',
+    'meal',
+    'snack',
+    'tea',
+    'coffee',
+    'shawarma',
+    'burger',
+    'pizza',
+    'dessert',
+    'non veg',
+    'veg',
+  ];
+
+  /// Checks whether a booking with the given services represents a parallel session
+  /// (e.g. food/dining items served together occupying 1 table slot) vs sequential
+  /// (e.g. salon/spa back-to-back services).
+  static bool isParallelSession({
+    required List<ServiceModel> services,
+    ServicePartnerModel? partner,
+    String? categoryName,
+    String? requestedBookingType,
+  }) {
+    if (services.isEmpty) return false;
+
+    // 1. Explicit service-level durationMode override (configured in Service Form)
+    final explicitModes = services
+        .map((s) => s.durationMode.toLowerCase())
+        .where((m) => m == 'parallel' || m == 'sequential')
+        .toList();
+    if (explicitModes.isNotEmpty) {
+      if (explicitModes.every((m) => m == 'parallel')) return true;
+      if (explicitModes.contains('sequential')) return false;
+    }
+
+    // 2. Explicit booking type
+    if (requestedBookingType == 'table_booking') return true;
+    if (services.any((s) => s.bookingType == 'table_booking')) return true;
+
+    // 3. Category / Business Type keyword matching
+    final pCat = (categoryName ?? partner?.category ?? '').toLowerCase();
+    if (foodKeywords.any((kw) => pCat.contains(kw))) {
+      return true;
+    }
+
+    // 4. Check services names and categories directly (e.g. Mandhi, Beef Fry, Biriyani)
+    final hasFoodService = services.any((s) {
+      final sName = s.name.toLowerCase();
+      final sCat = (s.categoryName ?? s.category ?? '').toLowerCase();
+      return foodKeywords.any((kw) => sName.contains(kw) || sCat.contains(kw));
+    });
+    if (hasFoodService) return true;
+
+    return false;
+  }
+
+  /// Calculates total session duration in minutes.
+  /// - If [serverDuration] is available (> 0), it is preferred as source of truth.
+  /// - If parallel session (dining/restaurant): takes max(30, max(itemDurations)).
+  /// - If sequential session (salon/spa): sums durations of all services.
+  static int calculateDuration({
+    required List<ServiceModel> services,
+    ServicePartnerModel? partner,
+    String? categoryName,
+    String? requestedBookingType,
+    int? serverDuration,
+  }) {
+    if (serverDuration != null && serverDuration > 0) {
+      return serverDuration;
+    }
+    if (services.isEmpty) return 30;
+
+    final isParallel = isParallelSession(
+      services: services,
+      partner: partner,
+      categoryName: categoryName,
+      requestedBookingType: requestedBookingType,
+    );
+
+    if (isParallel) {
+      int maxDur = 30;
+      for (final s in services) {
+        final d = s.durationMinutes > 0 ? s.durationMinutes : 30;
+        if (d > maxDur) maxDur = d;
+      }
+      return maxDur;
+    } else {
+      return services.fold<int>(0, (sum, s) => sum + s.totalTimeMinutes);
+    }
   }
 }
 

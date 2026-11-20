@@ -95,6 +95,7 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
 
   // Booking type
   String _bookingType = 'appointment';
+  String _durationMode = 'auto'; // 'auto' | 'parallel' | 'sequential'
 
   // GST slab (%) — mirrors admin ServiceFormModal
   double _gstPercent = 5.0;
@@ -216,6 +217,7 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
     if (_maxGuestsController.text.trim() != s.maxConcurrentGuests.toString()) return true;
     if (_spaceLabelController.text.trim() != (s.spaceLabel)) return true;
     if (_bookingType != s.bookingType) return true;
+    if (_durationMode != s.durationMode) return true;
     if (_gstPercent != s.gstPercent) return true;
 
     // Variants
@@ -325,6 +327,7 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
 
     // Booking type
     _bookingType = s?.bookingType ?? 'appointment';
+    _durationMode = s?.durationMode ?? 'auto';
 
     // GST
     _gstPercent = s?.gstPercent ?? 5.0;
@@ -643,6 +646,7 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
         if (_hasOffer) 'offerType': _offerType,
         if (_hasOffer && offerVal != null) 'offerValue': offerVal,
         'bookingType': _bookingType,
+        'durationMode': _durationMode,
         'gstPercent': _gstPercent,
         'durationMinutes': duration,
         'bufferMinutes': buffer,
@@ -725,7 +729,7 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
                 ? 'Service updated successfully'
                 : 'Service created successfully',
           );
-          Navigator.pop(context);
+          Navigator.pop(context, res.data);
         } else {
           ToastService().showToast(
             context,
@@ -1401,6 +1405,8 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+              _buildDurationModeSelector(),
               const SizedBox(height: 24),
 
               // ── Custom Hours ─────────────────────────────────────────────
@@ -1746,6 +1752,92 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
             color: selected ? kWhite : const Color(0xFF6B7280),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildDurationModeSelector() {
+    final dur = int.tryParse(_durationController.text.trim()) ?? 30;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9FAFB),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.access_time_rounded,
+                  size: 18, color: kPrimaryColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Slot Duration Mode (Multi-Item)',
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 13,
+                    color: const Color(0xFF111827),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Choose how time slots are calculated when customers book multiple items or portions.',
+            style: TextStyle(
+              fontFamily: 'Poppins',
+              color: const Color(0xFF6B7280),
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _modeChip(
+                  label: '🍽️ 1 Slot (Dining)',
+                  selected: _durationMode == 'parallel',
+                  onTap: () => setState(() => _durationMode = 'parallel'),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _modeChip(
+                  label: '⏱️ Sequential',
+                  selected: _durationMode == 'sequential',
+                  onTap: () => setState(() => _durationMode = 'sequential'),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _modeChip(
+                  label: '✨ Auto',
+                  selected: _durationMode == 'auto',
+                  onTap: () => setState(() => _durationMode = 'auto'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _durationMode == 'parallel'
+                ? 'All items/portions are prepared and served in 1 dining session (occupies 1 slot, ${dur}m) — ideal for food & dining.'
+                : _durationMode == 'sequential'
+                    ? 'Multiple services stack sequentially one after another (e.g. 2 × ${dur}m = ${dur * 2}m) — ideal for salons, spas & clinics.'
+                    : 'Auto-detect: food & dining items share 1 slot (${dur}m); salon, spa & clinic services stack sequentially.',
+            style: TextStyle(
+              fontFamily: 'Poppins',
+              color: const Color(0xFF4B5563),
+              fontSize: 11,
+              height: 1.35,
+            ),
+          ),
+        ],
       ),
     );
   }

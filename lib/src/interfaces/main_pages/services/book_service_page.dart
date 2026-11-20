@@ -60,10 +60,16 @@ class _BookServicePageState extends ConsumerState<BookServicePage> {
     return (_quantities[id] ?? 1).clamp(1, _maxQuantity);
   }
 
-  // Duration is not multiplied by qty — matches backend (session length uses
-  // distinct service durations / max for table_booking, not qty * duration).
-  int get _totalDuration =>
-      _selectedServices.fold(0, (sum, s) => sum + s.totalTimeMinutes);
+  // Total session duration in minutes. For food/dining or parallel services,
+  // multiple items run in 1 dining session (occupying 1 slot, max item duration).
+  int _calculateSessionDuration([SlotsResponseModel? slotsData]) {
+    return BookingDurationHelper.calculateDuration(
+      services: _selectedServices,
+      partner: widget.service.partner,
+      categoryName: widget.service.categoryName ?? widget.service.category,
+      serverDuration: slotsData?.requiredDurationMinutes,
+    );
+  }
 
   /// Payable total including GST (matches backend booking charge).
   double get _totalPrice => _selectedServices.fold(
@@ -234,6 +240,7 @@ class _BookServicePageState extends ConsumerState<BookServicePage> {
               partner: partner,
               partnerId: partnerId,
               formattedDate: formattedDate,
+              slotsAsync: slotsAsync,
             ),
           ],
         ),
@@ -1028,6 +1035,7 @@ class _BookServicePageState extends ConsumerState<BookServicePage> {
     required ServicePartnerModel? partner,
     required String partnerId,
     required String formattedDate,
+    required AsyncValue<SlotsResponseModel?> slotsAsync,
   }) {
     final bool canContinue = _selectedSlot != null;
 
@@ -1068,7 +1076,7 @@ class _BookServicePageState extends ConsumerState<BookServicePage> {
                     ),
                   ),
                   Text(
-                    'incl. GST · $_totalDuration mins',
+                    'incl. GST · ${_calculateSessionDuration(slotsAsync.value)} mins',
                     style: TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 12,
@@ -1085,6 +1093,8 @@ class _BookServicePageState extends ConsumerState<BookServicePage> {
               child: ElevatedButton(
                 onPressed: canContinue
                     ? () {
+                        final effectiveDuration =
+                            _calculateSessionDuration(slotsAsync.value);
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -1101,6 +1111,7 @@ class _BookServicePageState extends ConsumerState<BookServicePage> {
                               notes: _notesController.text.trim(),
                               totalPrice: _totalPrice,
                               originalPrice: _originalPrice,
+                              durationMinutes: effectiveDuration,
                             ),
                           ),
                         );

@@ -27,6 +27,7 @@ class BookingSummaryPage extends ConsumerStatefulWidget {
   final String notes;
   final double totalPrice;
   final double originalPrice;
+  final int? durationMinutes;
 
   const BookingSummaryPage({
     super.key,
@@ -39,6 +40,7 @@ class BookingSummaryPage extends ConsumerStatefulWidget {
     required this.notes,
     required this.totalPrice,
     required this.originalPrice,
+    this.durationMinutes,
   });
 
   @override
@@ -294,10 +296,14 @@ class _BookingSummaryPageState extends ConsumerState<BookingSummaryPage> {
               })
               .join(', ')
         : 'Service';
-    final int totalDuration = widget.services.fold(
-      0,
-      (sum, s) => sum + s.totalTimeMinutes,
-    );
+    final int totalDuration = widget.durationMinutes != null &&
+            widget.durationMinutes! > 0
+        ? widget.durationMinutes!
+        : BookingDurationHelper.calculateDuration(
+            services: widget.services,
+            partner: widget.partner,
+            categoryName: widget.partner.category,
+          );
 
     return Scaffold(
       backgroundColor: const Color(0xFFF3F5F4),

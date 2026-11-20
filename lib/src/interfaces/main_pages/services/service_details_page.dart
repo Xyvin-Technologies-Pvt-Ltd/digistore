@@ -32,6 +32,21 @@ class ServiceDetailsPage extends ConsumerStatefulWidget {
 
 class _ServiceDetailsPageState extends ConsumerState<ServiceDetailsPage> {
   bool _isNavigatingToShop = false;
+  late ServiceModel _service;
+
+  @override
+  void initState() {
+    super.initState();
+    _service = widget.service;
+  }
+
+  @override
+  void didUpdateWidget(covariant ServiceDetailsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.service != widget.service) {
+      _service = widget.service;
+    }
+  }
 
   void _openGallery({
     required List<String> images,
@@ -116,7 +131,15 @@ class _ServiceDetailsPageState extends ConsumerState<ServiceDetailsPage> {
     final userType = ref.watch(userTypeProvider);
     final isPartner = userType == UserType.partner;
     final screenSize = ref.watch(screenSizeProvider);
-    final service = widget.service;
+    final partnerServices = isPartner
+        ? ref.watch(partnerServicesProvider).services
+        : const <ServiceModel>[];
+    final service = isPartner
+        ? partnerServices.firstWhere(
+            (s) => s.id != null && s.id == _service.id,
+            orElse: () => _service,
+          )
+        : _service;
 
     final partner = service.partner;
     final partnerId = partner?.id ?? service.partnerId ?? '';
@@ -207,14 +230,17 @@ class _ServiceDetailsPageState extends ConsumerState<ServiceDetailsPage> {
                   height: 32,
                   margin: const EdgeInsets.symmetric(vertical: 12),
                   child: OutlinedButton(
-                    onPressed: () {
-                      Navigator.push(
+                    onPressed: () async {
+                      final updated = await Navigator.push<ServiceModel>(
                         context,
                         MaterialPageRoute(
                           builder: (context) =>
                               CreateServicePage(existingService: service),
                         ),
                       );
+                      if (updated != null && mounted) {
+                        setState(() => _service = updated);
+                      }
                     },
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: kPrimaryColor),
