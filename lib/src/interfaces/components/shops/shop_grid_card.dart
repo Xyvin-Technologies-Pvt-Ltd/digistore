@@ -90,7 +90,12 @@ class ShopGridCard extends ConsumerWidget {
                 ),
               ),
               Padding(
-                padding: EdgeInsets.all(screenSize.responsivePadding(12)),
+                padding: EdgeInsets.fromLTRB(
+                  screenSize.responsivePadding(12),
+                  screenSize.responsivePadding(10),
+                  screenSize.responsivePadding(12),
+                  screenSize.responsivePadding(10),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -106,7 +111,7 @@ class ShopGridCard extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    SizedBox(height: screenSize.responsivePadding(4)),
+                    SizedBox(height: screenSize.responsivePadding(3)),
                     Row(
                       children: [
                         const Icon(
@@ -130,7 +135,7 @@ class ShopGridCard extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    SizedBox(height: screenSize.responsivePadding(4)),
+                    SizedBox(height: screenSize.responsivePadding(3)),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -153,7 +158,7 @@ class ShopGridCard extends ConsumerWidget {
                         ],
                       ],
                     ),
-                    SizedBox(height: screenSize.responsivePadding(4)),
+                    SizedBox(height: screenSize.responsivePadding(3)),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -173,7 +178,7 @@ class ShopGridCard extends ConsumerWidget {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
-                                  vertical: 4.5,
+                                  vertical: 3.5,
                                 ),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFF07982C),

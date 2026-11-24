@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'package:setgo/src/data/constants/color_constants.dart';
 import 'package:setgo/src/data/providers/screen_size_provider.dart';
 import 'package:setgo/src/data/models/shop_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../components/loading_indicator.dart';
+import '../../components/shimmers/card_shimmers.dart';
 import '../../components/shops/shop_header.dart';
 import '../../components/shops/shop_about.dart';
 import '../../components/shops/shop_gallery.dart';
@@ -16,9 +19,11 @@ import '../../components/offers/deal_card.dart';
 import '../../components/shops/product_card.dart';
 import '../../components/services/service_card.dart';
 import '../../../data/providers/shops_provider.dart';
+import '../../../data/providers/shop_products_provider.dart';
 import '../../../data/providers/services_provider.dart';
 import '../../../data/providers/bulk_redemption_provider.dart';
 import '../../../data/models/service_model.dart';
+import '../../../data/utils/interactive_feedback_button.dart';
 import '../services/service_details_page.dart';
 
 import '../../components/shops/shop_branches.dart';
@@ -106,8 +111,8 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
     final offersBundleAsync = shopId.isNotEmpty
         ? ref.watch(shopOffersBundleProvider(shopId))
         : null;
-    final productsAsync = shopId.isNotEmpty
-        ? ref.watch(shopProductsProvider(shopId))
+    final productsState = shopId.isNotEmpty
+        ? ref.watch(paginatedShopProductsProvider(shopId))
         : null;
     // Shop id === partner id in mobile shops API; same source as getPartnerServicesPublic.
     final servicesAsync = shopId.isNotEmpty
@@ -258,8 +263,9 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                         if (offersAsync != null)
                           offersAsync.when(
                             data: (offers) {
-                              if (offers.isEmpty)
+                              if (offers.isEmpty) {
                                 return const SizedBox.shrink();
+                              }
                               final displayOffers = offers.take(5).toList();
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -277,7 +283,7 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                                         ),
                                       ),
                                       if (offers.length > 2)
-                                        GestureDetector(
+                                        _buildViewAllButton(
                                           onTap: () {
                                             _showAllOffersModal(
                                               context,
@@ -285,28 +291,7 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                                               screenSize,
                                             );
                                           },
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const Text(
-                                                'View All',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: Color(0xFF07982C),
-                                                ),
-                                              ),
-                                              SizedBox(
-                                                width: screenSize
-                                                    .responsivePadding(2),
-                                              ),
-                                              const Icon(
-                                                Icons.chevron_right_rounded,
-                                                size: 16,
-                                                color: Color(0xFF07982C),
-                                              ),
-                                            ],
-                                          ),
+                                          screenSize: screenSize,
                                         ),
                                     ],
                                   ),
@@ -437,12 +422,25 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                             ),
                             error: (e, s) => const SizedBox.shrink(),
                           ),
-                        if (productsAsync != null)
-                          productsAsync.when(
-                            data: (products) {
-                              if (products.isEmpty)
+                        if (productsState != null)
+                          Builder(
+                            builder: (context) {
+                              if (productsState.isLoading &&
+                                  productsState.products.isEmpty) {
+                                return const Center(
+                                  child: CircularProgressIndicator(
+                                    color: kPrimaryColor,
+                                  ),
+                                );
+                              }
+                              if (productsState.products.isEmpty) {
                                 return const SizedBox.shrink();
-                              final displayProducts = products.take(5).toList();
+                              }
+                              final displayProducts =
+                                  productsState.products.take(5).toList();
+                              final totalCount =
+                                  productsState.pagination?.total ??
+                                  productsState.products.length;
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -458,37 +456,17 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                                           color: Color(0xFF111827),
                                         ),
                                       ),
-                                      if (products.length > 2)
-                                        GestureDetector(
+                                      if (totalCount > 2 ||
+                                          productsState.products.length > 2)
+                                        _buildViewAllButton(
                                           onTap: () {
                                             _showAllProductsModal(
                                               context,
-                                              products,
+                                              shopId,
                                               screenSize,
                                             );
                                           },
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const Text(
-                                                'View All',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: Color(0xFF07982C),
-                                                ),
-                                              ),
-                                              SizedBox(
-                                                width: screenSize
-                                                    .responsivePadding(2),
-                                              ),
-                                              const Icon(
-                                                Icons.chevron_right_rounded,
-                                                size: 16,
-                                                color: Color(0xFF07982C),
-                                              ),
-                                            ],
-                                          ),
+                                          screenSize: screenSize,
                                         ),
                                     ],
                                   ),
@@ -529,18 +507,13 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                                 ],
                               );
                             },
-                            loading: () => const Center(
-                              child: CircularProgressIndicator(
-                                color: kPrimaryColor,
-                              ),
-                            ),
-                            error: (e, s) => const SizedBox.shrink(),
                           ),
                         if (servicesAsync != null)
                           servicesAsync.when(
                             data: (services) {
-                              if (services.isEmpty)
+                              if (services.isEmpty) {
                                 return const SizedBox.shrink();
+                              }
                               final displayServices = services.take(5).toList();
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -558,7 +531,7 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                                         ),
                                       ),
                                       if (services.length > 2)
-                                        GestureDetector(
+                                        _buildViewAllButton(
                                           onTap: () {
                                             _showAllServicesModal(
                                               context,
@@ -567,28 +540,7 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                                               title: servicesModalTitle,
                                             );
                                           },
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const Text(
-                                                'View All',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: Color(0xFF07982C),
-                                                ),
-                                              ),
-                                              SizedBox(
-                                                width: screenSize
-                                                    .responsivePadding(2),
-                                              ),
-                                              const Icon(
-                                                Icons.chevron_right_rounded,
-                                                size: 16,
-                                                color: Color(0xFF07982C),
-                                              ),
-                                            ],
-                                          ),
+                                          screenSize: screenSize,
                                         ),
                                     ],
                                   ),
@@ -601,7 +553,7 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                                         screenSize.responsivePadding(180) *
                                             9 /
                                             16 +
-                                        screenSize.responsivePadding(70),
+                                        screenSize.responsivePadding(74),
                                     child: ListView.separated(
                                       clipBehavior: Clip.none,
                                       scrollDirection: Axis.horizontal,
@@ -650,6 +602,47 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                 ),
               ],
             ),
+    );
+  }
+
+  Widget _buildViewAllButton({
+    required VoidCallback onTap,
+    required ScreenSizeData screenSize,
+  }) {
+    return InteractiveFeedbackButton(
+      onPressed: onTap,
+      scaleFactor: 0.95,
+      child: Container(
+        color: Colors.transparent,
+        padding: EdgeInsets.fromLTRB(
+          screenSize.responsivePadding(12),
+          screenSize.responsivePadding(8),
+          0,
+          screenSize.responsivePadding(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const Text(
+              'View All',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF07982C),
+              ),
+            ),
+            SizedBox(
+              width: screenSize.responsivePadding(2),
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
+              color: Color(0xFF07982C),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -748,7 +741,7 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
 
   void _showAllProductsModal(
     BuildContext context,
-    List<dynamic> products,
+    String shopId,
     ScreenSizeData screenSize,
   ) {
     showModalBottomSheet(
@@ -756,94 +749,9 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
-        final crossAxisCount = screenSize.isTablet ? 3 : 2;
-        final totalPadding =
-            screenSize.responsivePadding(32) +
-            screenSize.responsivePadding(12 * (crossAxisCount - 1));
-        final productItemWidth =
-            (screenSize.width - totalPadding) / crossAxisCount;
-        final productItemHeight =
-            productItemWidth * 9 / 16 + screenSize.responsivePadding(70);
-        final productAspectRatio = productItemWidth / productItemHeight;
-
-        return DraggableScrollableSheet(
-          initialChildSize: 0.85,
-          maxChildSize: 0.95,
-          minChildSize: 0.5,
-          builder: (_, controller) {
-            return Container(
-              decoration: const BoxDecoration(
-                color: kWhite,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              padding: EdgeInsets.symmetric(
-                horizontal: screenSize.responsivePadding(16),
-                vertical: screenSize.responsivePadding(12),
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE5E7EB),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'All Products (${products.length})',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF111827),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close, size: 20),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const Divider(color: Color(0xFFF3F4F6)),
-                  Expanded(
-                    child: GridView.builder(
-                      controller: controller,
-                      padding: EdgeInsets.symmetric(
-                        vertical: screenSize.responsivePadding(12),
-                      ),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: crossAxisCount,
-                        childAspectRatio: productAspectRatio,
-                        crossAxisSpacing: screenSize.responsivePadding(12),
-                        mainAxisSpacing: screenSize.responsivePadding(12),
-                      ),
-                      itemCount: products.length,
-                      itemBuilder: (context, index) {
-                        final product = products[index];
-                        return ProductCard(
-                          index: index,
-                          name: product.title,
-                          image: product.images?.isNotEmpty == true
-                              ? product.images!.first
-                              : null,
-                          description: product.description,
-                          price:
-                              '₹${product.price?.toStringAsFixed(2) ?? "0.0"}',
-                          tags: product.tags,
-                          rawProduct: product,
-                          hideShopInfo: true,
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+        return _AllShopProductsModal(
+          shopId: shopId,
+          screenSize: screenSize,
         );
       },
     );
@@ -866,7 +774,7 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
             screenSize.responsivePadding(12 * (crossAxisCount - 1));
         final itemWidth = (screenSize.width - totalPadding) / crossAxisCount;
         final itemHeight =
-            itemWidth * 9 / 16 + screenSize.responsivePadding(70);
+            itemWidth * 9 / 16 + screenSize.responsivePadding(74);
         final aspectRatio = itemWidth / itemHeight;
 
         return DraggableScrollableSheet(
@@ -953,3 +861,370 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
     );
   }
 }
+
+class _AllShopProductsModal extends ConsumerStatefulWidget {
+  final String shopId;
+  final ScreenSizeData screenSize;
+
+  const _AllShopProductsModal({
+    required this.shopId,
+    required this.screenSize,
+  });
+
+  @override
+  ConsumerState<_AllShopProductsModal> createState() =>
+      _AllShopProductsModalState();
+}
+
+class _AllShopProductsModalState extends ConsumerState<_AllShopProductsModal> {
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    if (_searchController.text.trim().isNotEmpty) {
+      final notifier =
+          ref.read(paginatedShopProductsProvider(widget.shopId).notifier);
+      Future.microtask(() => notifier.updateSearch(''));
+    }
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String query) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      ref
+          .read(paginatedShopProductsProvider(widget.shopId).notifier)
+          .updateSearch(query);
+    });
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    ref
+        .read(paginatedShopProductsProvider(widget.shopId).notifier)
+        .updateSearch('');
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      initialChildSize: 0.85,
+      maxChildSize: 0.95,
+      minChildSize: 0.5,
+      builder: (_, controller) {
+        return _PaginatedProductsSheetContent(
+          shopId: widget.shopId,
+          screenSize: widget.screenSize,
+          scrollController: controller,
+          searchController: _searchController,
+          onSearchChanged: _onSearchChanged,
+          onClearSearch: _clearSearch,
+        );
+      },
+    );
+  }
+}
+
+class _PaginatedProductsSheetContent extends ConsumerStatefulWidget {
+  final String shopId;
+  final ScreenSizeData screenSize;
+  final ScrollController scrollController;
+  final TextEditingController searchController;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onClearSearch;
+
+  const _PaginatedProductsSheetContent({
+    required this.shopId,
+    required this.screenSize,
+    required this.scrollController,
+    required this.searchController,
+    required this.onSearchChanged,
+    required this.onClearSearch,
+  });
+
+  @override
+  ConsumerState<_PaginatedProductsSheetContent> createState() =>
+      _PaginatedProductsSheetContentState();
+}
+
+class _PaginatedProductsSheetContentState
+    extends ConsumerState<_PaginatedProductsSheetContent> {
+  @override
+  void initState() {
+    super.initState();
+    widget.scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(_PaginatedProductsSheetContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollController != widget.scrollController) {
+      oldWidget.scrollController.removeListener(_onScroll);
+      widget.scrollController.addListener(_onScroll);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.scrollController.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!mounted || !widget.scrollController.hasClients) return;
+    final position = widget.scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 200) {
+      ref
+          .read(paginatedShopProductsProvider(widget.shopId).notifier)
+          .loadMore();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final productsState =
+        ref.watch(paginatedShopProductsProvider(widget.shopId));
+    final crossAxisCount = widget.screenSize.isTablet ? 3 : 2;
+    final totalPadding =
+        widget.screenSize.responsivePadding(32) +
+        widget.screenSize.responsivePadding(12 * (crossAxisCount - 1));
+    final productItemWidth =
+        (widget.screenSize.width - totalPadding) / crossAxisCount;
+    final productItemHeight = productItemWidth * 9 / 16 +
+        widget.screenSize.responsivePadding(70);
+    final productAspectRatio = productItemWidth / productItemHeight;
+
+    final totalCount =
+        productsState.pagination?.total ?? productsState.products.length;
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: kWhite,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: widget.screenSize.responsivePadding(16),
+        vertical: widget.screenSize.responsivePadding(12),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 40,
+            height: 4,
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE5E7EB),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                totalCount > 0
+                    ? 'All Products ($totalCount)'
+                    : 'All Products',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF111827),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close, size: 20),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          Container(
+            height: widget.screenSize.responsivePadding(44),
+            margin: EdgeInsets.only(
+              top: widget.screenSize.responsivePadding(8),
+              bottom: widget.screenSize.responsivePadding(8),
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: widget.screenSize.responsivePadding(14),
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3F4F6),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.search, color: Color(0xFF7D848D), size: 20),
+                SizedBox(width: widget.screenSize.responsivePadding(8)),
+                Expanded(
+                  child: TextField(
+                    controller: widget.searchController,
+                    onChanged: (val) {
+                      setState(() {});
+                      widget.onSearchChanged(val);
+                    },
+                    decoration: const InputDecoration(
+                      hintText: "Search products...",
+                      hintStyle: TextStyle(
+                        fontSize: 14,
+                        color: Color(0xFF9CA3AF),
+                      ),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+                if (widget.searchController.text.isNotEmpty)
+                  GestureDetector(
+                    onTap: widget.onClearSearch,
+                    behavior: HitTestBehavior.opaque,
+                    child: const Padding(
+                      padding: EdgeInsets.only(left: 6),
+                      child: Icon(
+                        Icons.close_rounded,
+                        color: Color(0xFF7D848D),
+                        size: 18,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(color: Color(0xFFF3F4F6)),
+          Expanded(
+            child: RefreshIndicator(
+              color: kPrimaryColor,
+              onRefresh: () async {
+                await ref
+                    .read(paginatedShopProductsProvider(widget.shopId).notifier)
+                    .refresh();
+              },
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (ScrollNotification scrollInfo) {
+                  if (scrollInfo.metrics.pixels >=
+                      scrollInfo.metrics.maxScrollExtent - 200) {
+                    ref
+                        .read(
+                          paginatedShopProductsProvider(widget.shopId).notifier,
+                        )
+                        .loadMore();
+                  }
+                  return false;
+                },
+                child: CustomScrollView(
+                  controller: widget.scrollController,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    if (productsState.isLoading &&
+                        productsState.products.isEmpty)
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: widget.screenSize.responsivePadding(12),
+                        ),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: crossAxisCount,
+                            childAspectRatio: productAspectRatio,
+                            crossAxisSpacing:
+                                widget.screenSize.responsivePadding(12),
+                            mainAxisSpacing:
+                                widget.screenSize.responsivePadding(12),
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) => CardShimmers.productCardShimmer(
+                              widget.screenSize,
+                            ),
+                            childCount: 4,
+                          ),
+                        ),
+                      )
+                    else if (productsState.products.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 32),
+                            child: Text(
+                              productsState.searchQuery.isNotEmpty
+                                  ? 'No products match "${productsState.searchQuery}"'
+                                  : 'No products found',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: Color(0xFF6B7280),
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                      )
+                    else ...[
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: widget.screenSize.responsivePadding(12),
+                        ),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: crossAxisCount,
+                            childAspectRatio: productAspectRatio,
+                            crossAxisSpacing:
+                                widget.screenSize.responsivePadding(12),
+                            mainAxisSpacing:
+                                widget.screenSize.responsivePadding(12),
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) {
+                              final product = productsState.products[index];
+                              return ProductCard(
+                                index: index,
+                                name: product.title,
+                                image: product.images?.isNotEmpty == true
+                                    ? product.images!.first
+                                    : null,
+                                description: product.description,
+                                price:
+                                    '₹${product.price?.toStringAsFixed(2) ?? "0.0"}',
+                                tags: product.tags,
+                                rawProduct: product,
+                                hideShopInfo: true,
+                              );
+                            },
+                            childCount: productsState.products.length,
+                          ),
+                        ),
+                      ),
+                      if (productsState.isLoadingMore)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Center(
+                              child: LoadingAnimation(
+                                loadingColor: kPrimaryColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: widget.screenSize.responsivePadding(16),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

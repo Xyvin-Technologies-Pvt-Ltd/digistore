@@ -248,7 +248,7 @@ class _ShopsPageState extends ConsumerState<ShopsPage> {
     final itemWidth = (screenSize.width - totalPadding) / crossAxisCount;
     // Image is 16:9; rest is name + location + rating + distance/chip row.
     final imageHeight = itemWidth * 9 / 16;
-    final detailsHeight = screenSize.responsivePadding(isLandscape ? 100 : 108);
+    final detailsHeight = screenSize.responsivePadding(isLandscape ? 104 : 114);
     final itemHeight = imageHeight + detailsHeight;
     final aspectRatio = itemWidth / itemHeight;
 
@@ -350,7 +350,7 @@ class _ShopsPageState extends ConsumerState<ShopsPage> {
                             decoration: InputDecoration(
                               hintText: "Search for 'shops'",
                               hintStyle: kSmallerTitleL.copyWith(
-                                color: kBlack.withOpacity(.5),
+                                color: kBlack.withValues(alpha: .5),
                               ),
                               border: InputBorder.none,
                               isDense: true,
@@ -374,7 +374,7 @@ class _ShopsPageState extends ConsumerState<ShopsPage> {
                     ),
                     sliver: SliverGrid(
                       delegate: SliverChildBuilderDelegate(
-                        (_, __) => CardShimmers.shopCardShimmer(screenSize),
+                        (_, _) => CardShimmers.shopCardShimmer(screenSize),
                         childCount: crossAxisCount * 2,
                       ),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -448,7 +448,7 @@ class _ShopsPageState extends ConsumerState<ShopsPage> {
                   ),
                   sliver: SliverGrid(
                     delegate: SliverChildBuilderDelegate(
-                      (_, __) => CardShimmers.shopCardShimmer(screenSize),
+                      (_, _) => CardShimmers.shopCardShimmer(screenSize),
                       childCount: crossAxisCount * 2,
                     ),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(

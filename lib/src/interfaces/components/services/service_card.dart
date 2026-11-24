@@ -36,16 +36,18 @@ class ServiceCard extends ConsumerWidget {
     final sale = service.displayPrice;
     final base = service.originalPrice;
     if (sale != null && sale > 0) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Flexible(
-            child: service.showStrikeThrough && base > sale
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            service.showStrikeThrough && base > sale
                 ? OfferPriceRow(
                     offerPrice: _money(sale),
                     originalPrice: _money(base),
-                    gap: 6,
+                    gap: 5,
                     offerFontSize: 13,
                     originalFontSize: 11,
                   )
@@ -59,44 +61,49 @@ class ServiceCard extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            '+GST',
-            style: kSmallerTitleL.copyWith(
-              color: const Color(0xFF9CA3AF),
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
+            const SizedBox(width: 4),
+            Text(
+              '+GST',
+              style: kSmallerTitleL.copyWith(
+                color: const Color(0xFF9CA3AF),
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
 
     if (base > 0) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            _money(base),
-            style: kSmallerTitleM.copyWith(
-              color: const Color(0xFF07838C),
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              _money(base),
+              style: kSmallerTitleM.copyWith(
+                color: const Color(0xFF07838C),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            '+GST',
-            style: kSmallerTitleL.copyWith(
-              color: const Color(0xFF9CA3AF),
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
+            const SizedBox(width: 4),
+            Text(
+              '+GST',
+              style: kSmallerTitleL.copyWith(
+                color: const Color(0xFF9CA3AF),
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
 
@@ -177,25 +184,65 @@ class ServiceCard extends ConsumerWidget {
               children: [
                 AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: AdvancedNetworkImage(
-                      imageUrl: imageUrl,
-                      fit: BoxFit.cover,
-                      width: double.infinity,
-                      height: double.infinity,
-                      disableFade: true,
-                      errorWidget: Container(
-                        color: const Color(0xFFF3F4F6),
-                        child: const Center(
-                          child: Icon(
-                            Icons.spa_rounded,
-                            color: Color(0xFF9CA3AF),
-                            size: 32,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: AdvancedNetworkImage(
+                          imageUrl: imageUrl,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: double.infinity,
+                          disableFade: true,
+                          errorWidget: Container(
+                            color: const Color(0xFFF3F4F6),
+                            child: const Center(
+                              child: Icon(
+                                Icons.spa_rounded,
+                                color: Color(0xFF9CA3AF),
+                                size: 32,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                      if (categoryName.isNotEmpty)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Container(
+                            constraints: BoxConstraints(
+                              maxWidth: screenSize.responsivePadding(110),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF34C759),
+                              borderRadius: BorderRadius.circular(8),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.15),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              categoryName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kSmallerTitleB.copyWith(
+                                color: kWhite,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 Padding(
@@ -252,11 +299,12 @@ class ServiceCard extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Expanded(child: _buildPriceLabel()),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              if (ratingLabel.isNotEmpty) ...[
+                          if (ratingLabel.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
                                 Text(
                                   ratingLabel,
                                   style: kSmallerTitleL.copyWith(
@@ -275,34 +323,9 @@ class ServiceCard extends ConsumerWidget {
                                     color: Color(0xFFFFCB2B),
                                   ),
                                 ],
-                                const SizedBox(width: 8),
                               ],
-                              if (categoryName.isNotEmpty) ...[
-                                Flexible(
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF34C759),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      categoryName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: kSmallerTitleB.copyWith(
-                                        color: kWhite,
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
+                            ),
+                          ],
                         ],
                       ),
                     ],

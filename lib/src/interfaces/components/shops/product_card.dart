@@ -58,12 +58,16 @@ class ProductCard extends ConsumerWidget {
     final product = rawProduct;
     if (product != null) {
       if (product.hasOffer && product.offerRangeText != null) {
-        return OfferPriceRow(
-          offerPrice: product.offerRangeText!,
-          originalPrice: product.priceRangeText,
-          gap: 6,
-          offerFontSize: 13,
-          originalFontSize: 11,
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: OfferPriceRow(
+            offerPrice: product.offerRangeText!,
+            originalPrice: product.priceRangeText,
+            gap: 6,
+            offerFontSize: 13,
+            originalFontSize: 11,
+          ),
         );
       }
       final regularPrice = product.priceRangeText;
