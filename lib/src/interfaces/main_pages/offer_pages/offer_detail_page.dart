@@ -450,12 +450,13 @@ class _OfferDetailPageState extends ConsumerState<OfferDetailPage> {
     final num? offerPrice =
         cachedOffer?.offerPrice ?? (widget.args['offerPrice'] as num?);
     final num? pointsCost = cachedOffer?.pointsCost ?? (widget.args['pointsCost'] as num?);
-    final num totalCostNum = (pointsCost != null && pointsCost > 0)
-        ? pointsCost
-        : ((offerPrice != null && offerPrice > 0)
-            ? offerPrice
-            : (originalPrice ?? 0));
-    final int effectivePointsCost = totalCostNum.toInt();
+    final num rupeeCost = (offerPrice != null && offerPrice > 0)
+        ? offerPrice
+        : (originalPrice ?? 0);
+    // 10 coins = ₹1 when deriving points needed from a rupee offer price.
+    final int effectivePointsCost = (pointsCost != null && pointsCost > 0)
+        ? pointsCost.toInt()
+        : (rupeeCost > 0 ? (rupeeCost * 10).ceil() : 0);
     final num? distanceKm =
         cachedOffer?.distance ?? (widget.args['distance'] as num?);
     final bool isPremium =

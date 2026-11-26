@@ -315,6 +315,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           BannerSection(
             key: const ValueKey('home_banner_section'),
             banners: effectiveBanners,
+            forceUnmute: true,
           ),
           SizedBox(height: screenSize.responsivePadding(16)),
         ],

@@ -128,6 +128,15 @@ class _RedemptionVerifiedPageState
         (nestedRedemption['pointsUsed'] as num?)?.toInt() ??
         0;
 
+    final num rawConversionRate = (nestedRedemption['pointConversionRate'] ??
+            redemptionData['pointConversionRate'] ??
+            rawArgs['pointConversionRate'] ??
+            10) as num? ??
+        10;
+    final double coinsPerRupee =
+        rawConversionRate >= 10 ? rawConversionRate.toDouble() : 10.0;
+    final double savedRupees = pointsUsed / coinsPerRupee;
+
     final num rawCash = (nestedRedemption['cashAmount'] ??
             nestedRedemption['cashPaidAtCounter'] ??
             redemptionData['cashAmount'] ??
@@ -228,7 +237,7 @@ class _RedemptionVerifiedPageState
 
               // 2. Highlight 1: "You saved ₹X with points!"
               if (pointsUsed > 0)
-                _buildSavingsCard(pointsUsed, paymentMode, cashPaid)
+                _buildSavingsCard(pointsUsed, savedRupees, paymentMode, cashPaid)
               else
                 _buildRedeemedBanner(offerTitle),
 
@@ -249,6 +258,7 @@ class _RedemptionVerifiedPageState
                 shopName: shopName,
                 saleAmount: saleAmount,
                 pointsUsed: pointsUsed,
+                savedRupees: savedRupees,
                 cashPaid: cashPaid,
                 paymentMode: paymentMode,
                 pointsEarned: pointsEarned,
@@ -346,8 +356,22 @@ class _RedemptionVerifiedPageState
     );
   }
 
-  Widget _buildSavingsCard(int pointsUsed, String paymentMode, double cashPaid) {
+  String _formatRupees(double amount) {
+    final rounded = (amount * 100).roundToDouble() / 100;
+    if ((rounded - rounded.roundToDouble()).abs() < 0.001) {
+      return rounded.round().toString();
+    }
+    return rounded.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  Widget _buildSavingsCard(
+    int pointsUsed,
+    double savedRupees,
+    String paymentMode,
+    double cashPaid,
+  ) {
     final bool isFullPoints = paymentMode == 'full_points' || cashPaid == 0;
+    final String savedLabel = _formatRupees(savedRupees);
     return FadeTransition(
       opacity: _fadeAnimation,
       child: Container(
@@ -390,8 +414,8 @@ class _RedemptionVerifiedPageState
                 children: [
                   Text(
                     isFullPoints
-                        ? 'You saved ₹$pointsUsed! (100% Points)'
-                        : 'You saved ₹$pointsUsed with points!',
+                        ? 'You saved ₹$savedLabel! (100% Points)'
+                        : 'You saved ₹$savedLabel with points!',
                     style: const TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 15,
@@ -624,6 +648,7 @@ class _RedemptionVerifiedPageState
     required String shopName,
     required double? saleAmount,
     required int pointsUsed,
+    required double savedRupees,
     required double cashPaid,
     required String paymentMode,
     required int pointsEarned,
@@ -675,13 +700,17 @@ class _RedemptionVerifiedPageState
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Redemption Details',
-                style: kBodyTitleB.copyWith(
-                  fontSize: 16,
-                  color: const Color(0xFF0F172A),
+              Expanded(
+                child: Text(
+                  'Redemption Details',
+                  style: kBodyTitleB.copyWith(
+                    fontSize: 16,
+                    color: const Color(0xFF0F172A),
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -713,10 +742,16 @@ class _RedemptionVerifiedPageState
           ],
           if (pointsUsed > 0) ...[
             const SizedBox(height: 10),
-            _buildRow('Points Applied', '$pointsUsed pts (₹$pointsUsed saved)'),
+            _buildRow(
+              'Points Applied',
+              '$pointsUsed pts (₹${_formatRupees(savedRupees)} saved)',
+            ),
           ],
           const SizedBox(height: 10),
-          _buildRow('Cash Paid at Counter', cashPaid > 0 ? '₹${cashPaid.toStringAsFixed(0)}' : '₹0 (Free)'),
+          _buildRow(
+            'Cash Paid at Counter',
+            cashPaid > 0 ? '₹${_formatRupees(cashPaid)}' : '₹0 (Free)',
+          ),
           if (pointsEarned > 0) ...[
             const SizedBox(height: 10),
             _buildRow('Loyalty Coins Earned', '+$pointsEarned pts', isBold: true),

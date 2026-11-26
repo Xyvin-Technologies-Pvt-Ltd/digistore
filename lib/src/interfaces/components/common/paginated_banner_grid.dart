@@ -43,6 +43,21 @@ List<Widget> buildPaginatedGridSliversWithBanners<T>({
   final int chunks = (totalItems + 9) ~/ 10;
   final List<Widget> slivers = [];
 
+  Widget buildBannerSliver(String keyValue, List<BannerModel> sectionBanners) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          vertical: screenSize.responsivePadding(16.0),
+        ),
+        child: BannerSection(
+          key: ValueKey(keyValue),
+          banners: sectionBanners,
+          forceUnmute: true,
+        ),
+      ),
+    );
+  }
+
   for (int i = 0; i < chunks; i++) {
     final int startIdx = i * 10;
     final int endIdx = min(startIdx + 10, totalItems);
@@ -80,36 +95,20 @@ List<Widget> buildPaginatedGridSliversWithBanners<T>({
 
       if (isLastChunkInList) {
         if (currentBannerIndex < banners.length) {
-          final remainingBanners = banners.sublist(currentBannerIndex);
           slivers.add(
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  vertical: screenSize.responsivePadding(16.0),
-                ),
-                child: BannerSection(
-                  key: ValueKey('banner_carousel_after_${blockNum * 10}'),
-                  banners: remainingBanners,
-                ),
-              ),
+            buildBannerSliver(
+              'banner_carousel_after_${blockNum * 10}',
+              banners.sublist(currentBannerIndex),
             ),
           );
           bannerInserted = true;
         }
       } else {
         if (currentBannerIndex < banners.length) {
-          final singleBanner = [banners[currentBannerIndex]];
           slivers.add(
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  vertical: screenSize.responsivePadding(16.0),
-                ),
-                child: BannerSection(
-                  key: ValueKey('banner_single_after_${blockNum * 10}'),
-                  banners: singleBanner,
-                ),
-              ),
+            buildBannerSliver(
+              'banner_single_after_${blockNum * 10}',
+              [banners[currentBannerIndex]],
             ),
           );
           bannerInserted = true;
@@ -118,18 +117,10 @@ List<Widget> buildPaginatedGridSliversWithBanners<T>({
     } else {
       if (!hasMore || totalItems < 10) {
         if (currentBannerIndex < banners.length) {
-          final remainingBanners = banners.sublist(currentBannerIndex);
           slivers.add(
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  vertical: screenSize.responsivePadding(16.0),
-                ),
-                child: BannerSection(
-                  key: ValueKey('banner_carousel_end_$totalItems'),
-                  banners: remainingBanners,
-                ),
-              ),
+            buildBannerSliver(
+              'banner_carousel_end_$totalItems',
+              banners.sublist(currentBannerIndex),
             ),
           );
           bannerInserted = true;

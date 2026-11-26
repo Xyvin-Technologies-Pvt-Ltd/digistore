@@ -105,6 +105,8 @@ class _RedemptionInstructionsPageState
     return id?.toString();
   }
 
+  static const int _coinsPerRupee = 10;
+
   int get _computedPointsCost {
     return (widget.args?['pointsCost'] as num?)?.toInt() ?? 0;
   }
@@ -112,10 +114,36 @@ class _RedemptionInstructionsPageState
   double get _effectiveBillAmount {
     final entered = double.tryParse(_saleAmountController.text.trim());
     if (entered != null && entered > 0) return entered;
-    if (widget.args?['saleAmount'] != null) {
-      return (widget.args!['saleAmount'] as num).toDouble();
+    final saleArg = widget.args?['saleAmount'];
+    if (saleArg is num && saleArg > 0) return saleArg.toDouble();
+    final offerPrice = widget.args?['offerPrice'];
+    if (offerPrice is num && offerPrice > 0) return offerPrice.toDouble();
+    final originalPrice = widget.args?['originalPrice'];
+    if (originalPrice is num && originalPrice > 0) {
+      return originalPrice.toDouble();
     }
-    return _computedPointsCost.toDouble();
+    return _pointsToRupees(_computedPointsCost);
+  }
+
+  double _pointsToRupees(int points) => points / _coinsPerRupee;
+
+  int _maxPointsForBill(double billAmt) {
+    if (billAmt > 0) return (billAmt * _coinsPerRupee).ceil();
+    return _computedPointsCost;
+  }
+
+  int get _maxPointsUsable {
+    final userBalance = _getUserPointsBalance();
+    final maxTarget = _maxPointsForBill(_effectiveBillAmount);
+    return maxTarget > 0 ? math.min(userBalance, maxTarget) : userBalance;
+  }
+
+  String _formatRupees(double amount) {
+    final rounded = (amount * 100).roundToDouble() / 100;
+    if ((rounded - rounded.roundToDouble()).abs() < 0.001) {
+      return rounded.round().toString();
+    }
+    return rounded.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
   String get _effectivePaymentMode {
@@ -126,8 +154,8 @@ class _RedemptionInstructionsPageState
     }
     final userBalance = _getUserPointsBalance();
     if (userBalance > 0) {
-      final bill = _effectiveBillAmount.ceil();
-      if (bill > 0 && userBalance >= bill) {
+      final requiredFullPts = _maxPointsForBill(_effectiveBillAmount);
+      if (requiredFullPts > 0 && userBalance >= requiredFullPts) {
         return 'full_points';
       }
       return 'partial';
@@ -138,15 +166,17 @@ class _RedemptionInstructionsPageState
   int get _effectivePointsToUse {
     final mode = _effectivePaymentMode;
     if (mode == 'full_cash') return 0;
-    if (_overridePointsToUse != null) return _overridePointsToUse!;
+    final maxUsable = _maxPointsUsable;
+    if (_overridePointsToUse != null) {
+      return maxUsable > 0
+          ? _overridePointsToUse!.clamp(0, maxUsable)
+          : _overridePointsToUse!;
+    }
     if (_pointsUsed != null) return _pointsUsed!;
     if (widget.args?['pointsToUse'] != null) {
-      return (widget.args!['pointsToUse'] as num).toInt();
+      final initial = (widget.args!['pointsToUse'] as num).toInt();
+      return maxUsable > 0 ? initial.clamp(0, maxUsable) : initial;
     }
-    final userBalance = _getUserPointsBalance();
-    final billAmt = _effectiveBillAmount.ceil();
-    final maxTarget = billAmt > 0 ? billAmt : _computedPointsCost;
-    final maxUsable = maxTarget > 0 ? math.min(userBalance, maxTarget) : userBalance;
     if (mode == 'full_points') {
       return maxUsable;
     }
@@ -157,7 +187,7 @@ class _RedemptionInstructionsPageState
     if (_cashDue != null) return _cashDue!;
     final total = _effectiveBillAmount;
     final pts = _effectivePointsToUse;
-    return math.max(0.0, total - pts);
+    return math.max(0.0, total - _pointsToRupees(pts));
   }
 
   void _resetToInstructions() {
@@ -530,7 +560,7 @@ class _RedemptionInstructionsPageState
                         const SizedBox(height: 20),
                         _buildInstructionStep(
                           'Step 3',
-                          'Your $pointsToUse points will be deducted. Pay the remaining ₹${cashDue.toStringAsFixed(0)} cash at the counter and earn bonus loyalty coins!',
+                          'Your $pointsToUse points will be deducted. Pay the remaining ₹${_formatRupees(cashDue)} cash at the counter and earn bonus loyalty coins!',
                           Icons.currency_rupee_rounded,
                         ),
                       ],
@@ -850,7 +880,11 @@ class _RedemptionInstructionsPageState
   }) {
     final userBalance = _getUserPointsBalance();
     final billAmt = _effectiveBillAmount;
-    final maxPointsUsable = billAmt > 0 ? math.min(userBalance, billAmt.ceil()) : userBalance;
+    final requiredFullPts = _maxPointsForBill(billAmt);
+    final maxPointsUsable = _maxPointsUsable;
+    final userBalanceRupees = _pointsToRupees(userBalance);
+    final savedRupees = _pointsToRupees(pointsToUse);
+    final remainingAfterMax = math.max(0.0, billAmt - userBalanceRupees);
 
     Color badgeBg;
     Color badgeColor;
@@ -927,7 +961,7 @@ class _RedemptionInstructionsPageState
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            'Available: $userBalance pts (1 pt = ₹1)',
+                            'Available: $userBalance pts (10 pts = ₹1)',
                             style: const TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 11,
@@ -1082,9 +1116,11 @@ class _RedemptionInstructionsPageState
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          billAmt > 0 && userBalance < billAmt
-                              ? 'To pay 100% with points, your points balance must equal the total bill amount (₹${billAmt.toStringAsFixed(0)}). Since you have $userBalance points, $userBalance points will be used (saves ₹$userBalance) and the remaining ₹${(billAmt - userBalance).toStringAsFixed(0)} is due in cash.'
-                              : 'You need loyalty points equal to 100% of your total bill amount to use Full Points mode. Once applied, cash due at counter will be ₹0.',
+                          billAmt > 0 && userBalance < requiredFullPts
+                              ? 'To pay 100% with points for a ₹${_formatRupees(billAmt)} bill, you need $requiredFullPts pts (10 pts = ₹1). Since you have $userBalance pts, $userBalance pts will be used (saves ₹${_formatRupees(userBalanceRupees)}) and the remaining ₹${_formatRupees(remainingAfterMax)} is due in cash.'
+                              : (requiredFullPts > 0
+                                  ? 'You need $requiredFullPts pts (10 pts = ₹1) to cover 100% of your total bill amount in Full Points mode. Once applied, cash due at counter will be ₹0.'
+                                  : 'You need loyalty points equal to 100% of your total bill amount (10 pts = ₹1) to use Full Points mode. Once applied, cash due at counter will be ₹0.'),
                           style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 11,
@@ -1181,7 +1217,9 @@ class _RedemptionInstructionsPageState
                         _overridePointsToUse = clamped;
                         if (clamped == 0) {
                           _overridePaymentMode = 'full_cash';
-                        } else if (billAmt > 0 && clamped >= billAmt.ceil() && userBalance >= billAmt.ceil()) {
+                        } else if (requiredFullPts > 0 &&
+                            clamped >= requiredFullPts &&
+                            userBalance >= requiredFullPts) {
                           _overridePaymentMode = 'full_points';
                         } else {
                           _overridePaymentMode = 'partial';
@@ -1198,7 +1236,9 @@ class _RedemptionInstructionsPageState
                         final maxPts = maxPointsUsable;
                         _overridePointsToUse = maxPts;
                         _pointsInputController.text = maxPts.toString();
-                        if (billAmt > 0 && maxPts >= billAmt.ceil() && userBalance >= billAmt.ceil()) {
+                        if (requiredFullPts > 0 &&
+                            maxPts >= requiredFullPts &&
+                            userBalance >= requiredFullPts) {
                           _overridePaymentMode = 'full_points';
                         } else {
                           _overridePaymentMode = 'partial';
@@ -1260,7 +1300,7 @@ class _RedemptionInstructionsPageState
                   const SizedBox(height: 2),
                   Text(
                     cashDue > 0
-                        ? 'Pay ₹${cashDue.toStringAsFixed(0)} at counter • 0 pts deducted • Earn loyalty coins!'
+                        ? 'Pay ₹${_formatRupees(cashDue)} at counter • 0 pts deducted • Earn loyalty coins!'
                         : '0 points used • Pay bill at counter • Earn loyalty coins!',
                     style: const TextStyle(
                       fontFamily: 'Poppins',
@@ -1296,7 +1336,7 @@ class _RedemptionInstructionsPageState
                   Text(
                     cashDue == 0
                         ? '₹0 cash due at counter • 100% covered with points'
-                        : 'Using $pointsToUse pts (covers ₹$pointsToUse). Remaining ₹${cashDue.toStringAsFixed(0)} paid in cash.',
+                        : 'Using $pointsToUse pts (covers ₹${_formatRupees(savedRupees)}). Remaining ₹${_formatRupees(cashDue)} paid in cash.',
                     style: const TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 11,
@@ -1317,7 +1357,7 @@ class _RedemptionInstructionsPageState
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        '(₹$pointsToUse saved)',
+                        '(₹${_formatRupees(savedRupees)} saved)',
                         style: const TextStyle(
                           fontFamily: 'Poppins',
                           fontSize: 11,
@@ -1330,7 +1370,7 @@ class _RedemptionInstructionsPageState
                   const SizedBox(height: 2),
                   Text(
                     cashDue > 0
-                        ? 'Pay ₹${cashDue.toStringAsFixed(0)} cash at counter • Earn coins on cash portion!'
+                        ? 'Pay ₹${_formatRupees(cashDue)} cash at counter • Earn coins on cash portion!'
                         : 'Covered with points • ₹0 cash due',
                     style: const TextStyle(
                       fontFamily: 'Poppins',

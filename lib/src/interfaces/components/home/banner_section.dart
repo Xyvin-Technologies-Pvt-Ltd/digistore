@@ -17,7 +17,12 @@ import '../../main_pages/offer_pages/active_deals_page.dart';
 
 class BannerSection extends ConsumerStatefulWidget {
   final List<BannerModel>? banners;
-  const BannerSection({super.key, this.banners});
+  final bool forceUnmute;
+  const BannerSection({
+    super.key,
+    this.banners,
+    this.forceUnmute = false,
+  });
 
   @override
   ConsumerState<BannerSection> createState() => _BannerSectionState();
@@ -179,7 +184,9 @@ class _BannerSectionState extends ConsumerState<BannerSection> {
                     isActivePage: index == _currentPage,
                     autoplay: banner.videoAutoplay ?? true,
                     loop: banner.videoLoop ?? true,
-                    muted: banner.videoMuted ?? true,
+                    muted: widget.forceUnmute
+                        ? false
+                        : (banner.videoMuted ?? true),
                     showControls: banner.videoControls ?? true,
                   );
                 } else {
