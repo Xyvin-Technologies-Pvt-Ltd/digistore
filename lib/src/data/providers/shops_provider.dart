@@ -33,6 +33,7 @@ class ShopsState {
     bool? isLoading,
     bool? isLoadingMore,
     String? error,
+    bool clearError = false,
     PaginationModel? pagination,
     String? category,
     bool clearCategory = false,
@@ -42,7 +43,7 @@ class ShopsState {
       shops: shops ?? this.shops,
       isLoading: isLoading ?? this.isLoading,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
-      error: error ?? this.error,
+      error: clearError ? null : (error ?? this.error),
       pagination: pagination ?? this.pagination,
       category: clearCategory ? null : (category ?? this.category),
       searchQuery: searchQuery ?? this.searchQuery,
@@ -187,12 +188,93 @@ _fetchShopsForCategories({
   return (shops: sortShopsByNearest(shops), pagination: pagination);
 }
 
+/// Shared fetch/merge helper for `nearby` and `explore` shop sections.
+Future<ShopsState> _fetchShopsSectionState({
+  required ApiProvider api,
+  required ShopsState currentState,
+  required String section,
+  required double? lat,
+  required double? lng,
+  required bool requireLocation,
+  required int page,
+  required String? currentCategory,
+  required String currentSearch,
+}) async {
+  if (requireLocation && (lat == null || lng == null)) {
+    return currentState.copyWith(
+      isLoading: false,
+      isLoadingMore: false,
+      shops: [],
+    );
+  }
+
+  final queryParams = <String, String>{
+    'page': page.toString(),
+    'limit': '20',
+    'section': section,
+  };
+
+  if (lat != null && lng != null) {
+    queryParams['lat'] = lat.toString();
+    queryParams['lng'] = lng.toString();
+    queryParams['sortBy'] = 'distance';
+  }
+
+  if (currentSearch.isNotEmpty) {
+    queryParams['search'] = currentSearch;
+  }
+
+  final result = await _fetchShopsForCategories(
+    api: api,
+    baseQueryParams: queryParams,
+    currentCategory: currentCategory,
+  );
+
+  if (result.pagination != null || result.shops.isNotEmpty) {
+    if (page == 1) {
+      return currentState.copyWith(
+        shops: result.shops,
+        pagination: result.pagination,
+        isLoading: false,
+      );
+    }
+    final existingIds = currentState.shops
+        .map((s) => s.id)
+        .whereType<String>()
+        .toSet();
+    final merged = sortShopsByNearest([
+      ...currentState.shops,
+      ...result.shops.where(
+        (s) => s.id == null || !existingIds.contains(s.id),
+      ),
+    ]);
+    return currentState.copyWith(
+      shops: merged,
+      pagination: result.pagination,
+      isLoadingMore: false,
+    );
+  }
+
+  // Keep already-loaded shops on pagination failure.
+  return currentState.copyWith(
+    error: page == 1 ? 'Failed to fetch shops' : currentState.error,
+    isLoading: false,
+    isLoadingMore: false,
+  );
+}
+
 @Riverpod(keepAlive: true)
 class Shops extends _$Shops {
+  int _requestSeq = 0;
+
   @override
   ShopsState build() {
     ref.watch(sessionProvider);
-    ref.watch(userProvider);
+    ref.watch(
+      userProvider.select(
+        (u) => (u?.location?.coordinates?.lat, u?.location?.coordinates?.lng),
+      ),
+    );
     Future(() => getShops());
     return ShopsState();
   }
@@ -203,13 +285,15 @@ class Shops extends _$Shops {
     bool clearCategory = false,
     String? search,
   }) async {
+    if (!ref.mounted) return;
+    final requestSeq = ++_requestSeq;
     final currentCategory = clearCategory ? null : (category ?? state.category);
     final currentSearch = search ?? state.searchQuery;
 
     if (page == 1) {
       state = state.copyWith(
         isLoading: true,
-        error: null,
+        clearError: true,
         category: category,
         clearCategory: clearCategory,
         searchQuery: currentSearch,
@@ -218,69 +302,23 @@ class Shops extends _$Shops {
             : state.shops,
       );
     } else {
-      state = state.copyWith(isLoadingMore: true, error: null);
+      state = state.copyWith(isLoadingMore: true, clearError: true);
     }
 
-    final api = ref.read(apiProvider);
     final user = ref.read(userProvider);
-    final lat = user?.location?.coordinates?.lat;
-    final lng = user?.location?.coordinates?.lng;
-
-    if (lat == null || lng == null) {
-      state = state.copyWith(isLoading: false, isLoadingMore: false, shops: []);
-      return;
-    }
-
-    final queryParams = {
-      'lat': lat.toString(),
-      'lng': lng.toString(),
-      'page': page.toString(),
-      'limit': '20',
-      'sortBy': 'distance',
-    };
-
-    if (currentSearch.isNotEmpty) {
-      queryParams['search'] = currentSearch;
-    }
-
-    final result = await _fetchShopsForCategories(
-      api: api,
-      baseQueryParams: queryParams,
+    final nextState = await _fetchShopsSectionState(
+      api: ref.read(apiProvider),
+      currentState: state,
+      section: 'nearby',
+      lat: user?.location?.coordinates?.lat,
+      lng: user?.location?.coordinates?.lng,
+      requireLocation: true,
+      page: page,
       currentCategory: currentCategory,
+      currentSearch: currentSearch,
     );
-
-    if (result.pagination != null || result.shops.isNotEmpty) {
-      if (page == 1) {
-        state = state.copyWith(
-          shops: result.shops,
-          pagination: result.pagination,
-          isLoading: false,
-        );
-      } else {
-        final existingIds = state.shops
-            .map((s) => s.id)
-            .whereType<String>()
-            .toSet();
-        final merged = sortShopsByNearest([
-          ...state.shops,
-          ...result.shops.where(
-            (s) => s.id == null || !existingIds.contains(s.id),
-          ),
-        ]);
-        state = state.copyWith(
-          shops: merged,
-          pagination: result.pagination,
-          isLoadingMore: false,
-        );
-      }
-    } else {
-      // Keep already-loaded shops on pagination failure.
-      state = state.copyWith(
-        error: page == 1 ? 'Failed to fetch shops' : state.error,
-        isLoading: false,
-        isLoadingMore: false,
-      );
-    }
+    if (!ref.mounted || requestSeq != _requestSeq) return;
+    state = nextState;
   }
 
   Future<void> loadMore() async {
@@ -313,9 +351,16 @@ class Shops extends _$Shops {
 
 @Riverpod(keepAlive: true)
 class AllShops extends _$AllShops {
+  int _requestSeq = 0;
+
   @override
   ShopsState build() {
     ref.watch(sessionProvider);
+    ref.watch(
+      userProvider.select(
+        (u) => (u?.location?.coordinates?.lat, u?.location?.coordinates?.lng),
+      ),
+    );
     Future(() => getShops());
     return ShopsState();
   }
@@ -326,13 +371,15 @@ class AllShops extends _$AllShops {
     bool clearCategory = false,
     String? search,
   }) async {
+    if (!ref.mounted) return;
+    final requestSeq = ++_requestSeq;
     final currentCategory = clearCategory ? null : (category ?? state.category);
     final currentSearch = search ?? state.searchQuery;
 
     if (page == 1) {
       state = state.copyWith(
         isLoading: true,
-        error: null,
+        clearError: true,
         category: category,
         clearCategory: clearCategory,
         searchQuery: currentSearch,
@@ -341,64 +388,23 @@ class AllShops extends _$AllShops {
             : state.shops,
       );
     } else {
-      state = state.copyWith(isLoadingMore: true, error: null);
+      state = state.copyWith(isLoadingMore: true, clearError: true);
     }
 
-    final api = ref.read(apiProvider);
     final user = ref.read(userProvider);
-    final lat = user?.location?.coordinates?.lat;
-    final lng = user?.location?.coordinates?.lng;
-
-    final queryParams = {'page': page.toString(), 'limit': '20'};
-
-    if (lat != null && lng != null) {
-      queryParams['lat'] = lat.toString();
-      queryParams['lng'] = lng.toString();
-      queryParams['sortBy'] = 'distance';
-    }
-
-    if (currentSearch.isNotEmpty) {
-      queryParams['search'] = currentSearch;
-    }
-
-    final result = await _fetchShopsForCategories(
-      api: api,
-      baseQueryParams: queryParams,
+    final nextState = await _fetchShopsSectionState(
+      api: ref.read(apiProvider),
+      currentState: state,
+      section: 'explore',
+      lat: user?.location?.coordinates?.lat,
+      lng: user?.location?.coordinates?.lng,
+      requireLocation: false,
+      page: page,
       currentCategory: currentCategory,
+      currentSearch: currentSearch,
     );
-
-    if (result.pagination != null || result.shops.isNotEmpty) {
-      if (page == 1) {
-        state = state.copyWith(
-          shops: result.shops,
-          pagination: result.pagination,
-          isLoading: false,
-        );
-      } else {
-        final existingIds = state.shops
-            .map((s) => s.id)
-            .whereType<String>()
-            .toSet();
-        final merged = sortShopsByNearest([
-          ...state.shops,
-          ...result.shops.where(
-            (s) => s.id == null || !existingIds.contains(s.id),
-          ),
-        ]);
-        state = state.copyWith(
-          shops: merged,
-          pagination: result.pagination,
-          isLoadingMore: false,
-        );
-      }
-    } else {
-      // Keep already-loaded shops on pagination failure.
-      state = state.copyWith(
-        error: page == 1 ? 'Failed to fetch shops' : state.error,
-        isLoading: false,
-        isLoadingMore: false,
-      );
-    }
+    if (!ref.mounted || requestSeq != _requestSeq) return;
+    state = nextState;
   }
 
   Future<void> loadMore() async {

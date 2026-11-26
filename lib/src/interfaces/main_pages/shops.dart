@@ -475,7 +475,12 @@ class _ShopsPageState extends ConsumerState<ShopsPage> {
                 )
               else ...[
                 () {
-                  final nearbyIds = nearbyShopsList.map((s) => s.id).toSet();
+                  final nearbyIds = GlobalVariables.isGuest
+                      ? const <String>{}
+                      : nearbyShopsList
+                            .map((s) => s.id)
+                            .whereType<String>()
+                            .toSet();
                   final exploreShops = exploreShopsList
                       .where((s) => !nearbyIds.contains(s.id))
                       .toList();

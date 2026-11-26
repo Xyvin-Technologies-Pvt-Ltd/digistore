@@ -1,4 +1,5 @@
 import 'dart:developer';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../models/offer_model.dart';
 import 'api_provider.dart';
@@ -124,11 +125,27 @@ class PaginatedOffers {
 
 @Riverpod(keepAlive: true)
 class Offers extends _$Offers {
+  static const double _nearbyRadiusKm = 25.0;
+  static const int _maxSearchScanPages = 5;
+
+  int _offersRequestSeq = 0;
+  int _exploreRequestSeq = 0;
+
   @override
   PaginatedOffers build() {
     ref.watch(sessionProvider);
+    ref.watch(
+      userProvider.select(
+        (u) => (u?.location?.coordinates?.lat, u?.location?.coordinates?.lng),
+      ),
+    );
     Future.microtask(() => fetchOffers());
     return const PaginatedOffers.empty();
+  }
+
+  bool _isNearbyOffer(OfferModel offer) {
+    final dist = offer.distance;
+    return dist != null && dist <= _nearbyRadiusKm;
   }
 
   Future<void> fetchOffers({
@@ -136,17 +153,22 @@ class Offers extends _$Offers {
     String? search,
     bool isRefresh = true,
   }) async {
-    final currentSearch = search ?? state.searchQuery;
+    if (!ref.mounted) return;
+    final requestSeq = isRefresh ? ++_offersRequestSeq : _offersRequestSeq;
+    final currentSearch = (search ?? state.searchQuery).trim();
     final currentUserType = ref.read(userTypeProvider);
 
     if (isRefresh) {
       final isCategoryChange = categoryId != state.currentCategoryId;
+      final isSearchChange = currentSearch != state.searchQuery;
       state = state.copyWith(
         isLoading: true,
         error: () => null,
         searchQuery: currentSearch,
-        offers: isCategoryChange ? [] : state.offers,
-        exploreOffers: isCategoryChange ? [] : state.exploreOffers,
+        offers: (isCategoryChange || isSearchChange) ? [] : state.offers,
+        exploreOffers: (isCategoryChange || isSearchChange)
+            ? []
+            : state.exploreOffers,
         currentCategoryId: isCategoryChange
             ? () => categoryId
             : () => state.currentCategoryId,
@@ -163,62 +185,111 @@ class Offers extends _$Offers {
       final lat = user?.location?.coordinates?.lat;
       final lng = user?.location?.coordinates?.lng;
 
-      final queryParams = <String, String>{
-        'page': isRefresh ? '1' : (state.page + 1).toString(),
-        'limit': '20',
-      };
-
-      if (lat != null && lng != null) {
-        queryParams['lat'] = lat.toString();
-        queryParams['lng'] = lng.toString();
-      } else if (currentUserType == UserType.customer &&
-          !GlobalVariables.isGuest) {
-        // No location → skip nearby, still load Explore More Offers.
-        state = state.copyWith(
-          offers: [],
-          isLoading: false,
-          isFetchingMore: false,
-          hasMore: false,
-          error: () => null,
-          currentCategoryId: () => categoryId,
-        );
-        if (isRefresh) {
-          await fetchExploreOffers(categoryId: categoryId);
+      if (lat == null || lng == null) {
+        if (currentUserType == UserType.customer && !GlobalVariables.isGuest) {
+          // No location → skip nearby, still load Explore More Offers.
+          state = state.copyWith(
+            offers: [],
+            isLoading: false,
+            isFetchingMore: false,
+            hasMore: false,
+            error: () => null,
+            currentCategoryId: () => categoryId,
+          );
+          if (isRefresh) {
+            await fetchExploreOffers(
+              categoryId: categoryId,
+              search: currentSearch,
+            );
+          }
+          return;
         }
-        return;
       }
 
-      if (categoryId != null && categoryId != 'All' && categoryId.isNotEmpty) {
-        queryParams['category'] = categoryId;
-      }
+      final filterNearbyOnSearch =
+          currentSearch.isNotEmpty &&
+          currentUserType == UserType.customer &&
+          !GlobalVariables.isGuest &&
+          lat != null &&
+          lng != null;
 
-      if (currentSearch.isNotEmpty) {
-        queryParams['search'] = currentSearch;
-      }
+      var pageToFetch = isRefresh ? 1 : (state.page + 1);
+      var currentPage = pageToFetch;
+      var totalPages = 1;
+      var totalCount = 0;
+      var isHasMore = false;
+      final collected = <OfferModel>[];
+      String? failureMessage;
+      var pagesScanned = 0;
 
-      // Do not send tier name — API expects requiredTier as ObjectId
-      // (`tier: Bronze` → INVALID_ID). Backend can filter by auth user.
+      while (true) {
+        final queryParams = <String, String>{
+          'page': pageToFetch.toString(),
+          'limit': '20',
+        };
 
-      final response = await api.get('/offers', queryParams: queryParams);
+        if (lat != null && lng != null) {
+          queryParams['lat'] = lat.toString();
+          queryParams['lng'] = lng.toString();
+        }
 
-      if (response.success && response.data != null) {
+        if (categoryId != null &&
+            categoryId != 'All' &&
+            categoryId.isNotEmpty) {
+          queryParams['category'] = categoryId;
+        }
+
+        if (currentSearch.isNotEmpty) {
+          queryParams['search'] = currentSearch;
+          queryParams['shuffle'] = 'false';
+        }
+
+        // Do not send tier name — API expects requiredTier as ObjectId
+        // (`tier: Bronze` → INVALID_ID). Backend can filter by auth user.
+        final response = await api.get('/offers', queryParams: queryParams);
+        if (!ref.mounted || requestSeq != _offersRequestSeq) return;
+
+        if (!response.success || response.data == null) {
+          failureMessage = response.message;
+          break;
+        }
+
         final List<dynamic> data = response.data!['data'] as List<dynamic>;
         final pagination =
             response.data!['pagination'] as Map<String, dynamic>?;
-        final newOffers = data
+        final pageOffers = data
             .map((e) => OfferModel.fromJson(e as Map<String, dynamic>))
             .toList();
 
-        final int currentPage = pagination?['page'] as int? ?? 1;
-        final int totalPages = pagination?['pages'] as int? ?? 1;
-        final bool isHasMore =
+        currentPage = pagination?['page'] as int? ?? pageToFetch;
+        totalPages = pagination?['pages'] as int? ?? 1;
+        totalCount = pagination?['total'] as int? ?? pageOffers.length;
+        isHasMore =
             pagination?['hasMore'] as bool? ?? (currentPage < totalPages);
 
+        collected.addAll(
+          filterNearbyOnSearch
+              ? pageOffers.where(_isNearbyOffer)
+              : pageOffers,
+        );
+
+        pagesScanned++;
+        if (!isRefresh ||
+            !filterNearbyOnSearch ||
+            collected.isNotEmpty ||
+            !isHasMore ||
+            pagesScanned >= _maxSearchScanPages) {
+          break;
+        }
+        pageToFetch = currentPage + 1;
+      }
+
+      if (failureMessage == null) {
         state = state.copyWith(
-          offers: isRefresh ? newOffers : [...state.offers, ...newOffers],
+          offers: isRefresh ? collected : [...state.offers, ...collected],
           page: currentPage,
           totalPages: totalPages,
-          totalCount: pagination?['total'] as int? ?? newOffers.length,
+          totalCount: filterNearbyOnSearch ? collected.length : totalCount,
           hasMore: isHasMore,
           isLoading: false,
           isFetchingMore: false,
@@ -226,16 +297,17 @@ class Offers extends _$Offers {
           currentCategoryId: () => categoryId,
         );
         log(
-          'fetchOffers success: newOffers.length=${newOffers.length}, currentCategoryId=$categoryId',
+          'fetchOffers success: offers=${collected.length}, currentCategoryId=$categoryId',
         );
       } else {
         state = state.copyWith(
           isLoading: false,
           isFetchingMore: false,
-          error: () => response.message,
+          error: () => failureMessage,
         );
       }
     } catch (e, stack) {
+      if (!ref.mounted || requestSeq != _offersRequestSeq) return;
       log('Error fetching offers: $e', stackTrace: stack);
       state = state.copyWith(
         isLoading: false,
@@ -245,18 +317,24 @@ class Offers extends _$Offers {
     }
 
     if (isRefresh &&
+        ref.mounted &&
+        requestSeq == _offersRequestSeq &&
         currentUserType == UserType.customer &&
         !GlobalVariables.isGuest) {
-      fetchExploreOffers(categoryId: categoryId);
+      fetchExploreOffers(categoryId: categoryId, search: currentSearch);
     }
   }
 
   Future<void> fetchExploreOffers({
     String? categoryId,
+    String? search,
     bool isRefresh = true,
   }) async {
+    if (!ref.mounted) return;
+    final requestSeq = isRefresh ? ++_exploreRequestSeq : _exploreRequestSeq;
+    final currentSearch = (search ?? state.searchQuery).trim();
+
     if (isRefresh) {
-      if (state.isExploreLoading) return;
       state = state.copyWith(isExploreLoading: true);
     } else {
       if (state.isExploreFetchingMore) return;
@@ -265,26 +343,58 @@ class Offers extends _$Offers {
 
     try {
       final api = ref.read(apiProvider);
+      final user = ref.read(userProvider);
+      final lat = user?.location?.coordinates?.lat;
+      final lng = user?.location?.coordinates?.lng;
 
-      // No lat/lng — fetch all offers regardless of location
-      final queryParams = <String, String>{
-        'page': isRefresh ? '1' : (state.explorePage + 1).toString(),
-        'limit': '20',
-      };
+      final nearbyIds = state.offers
+          .map((o) => o.id)
+          .whereType<String>()
+          .toSet();
+      final excludeNearbyOnSearch =
+          currentSearch.isNotEmpty && lat != null && lng != null;
 
-      if (categoryId != null && categoryId != 'All' && categoryId.isNotEmpty) {
-        queryParams['category'] = categoryId;
-      }
+      var pageToFetch = isRefresh ? 1 : (state.explorePage + 1);
+      var explorePage = pageToFetch;
+      var exploreTotalPages = 1;
+      var isExploreHasMore = false;
+      final filteredOffers = <OfferModel>[];
+      var hasSucceeded = false;
+      var pagesScanned = 0;
 
-      if (state.searchQuery.isNotEmpty) {
-        queryParams['search'] = state.searchQuery;
-      }
+      while (true) {
+        final queryParams = <String, String>{
+          'page': pageToFetch.toString(),
+          'limit': '20',
+        };
 
-      // Do not send tier name — API expects requiredTier as ObjectId.
+        if (lat != null && lng != null) {
+          queryParams['lat'] = lat.toString();
+          queryParams['lng'] = lng.toString();
+          // Keep full pool (not nearby-only) while still computing distance.
+          queryParams['sortBy'] = 'relevance';
+        }
 
-      final response = await api.get('/offers', queryParams: queryParams);
+        if (categoryId != null &&
+            categoryId != 'All' &&
+            categoryId.isNotEmpty) {
+          queryParams['category'] = categoryId;
+        }
 
-      if (response.success && response.data != null) {
+        if (currentSearch.isNotEmpty) {
+          queryParams['search'] = currentSearch;
+          queryParams['shuffle'] = 'false';
+        }
+
+        // Do not send tier name — API expects requiredTier as ObjectId.
+        final response = await api.get('/offers', queryParams: queryParams);
+        if (!ref.mounted || requestSeq != _exploreRequestSeq) return;
+
+        if (!response.success || response.data == null) {
+          break;
+        }
+
+        hasSucceeded = true;
         final List<dynamic> data = response.data!['data'] as List<dynamic>;
         final pagination =
             response.data!['pagination'] as Map<String, dynamic>?;
@@ -292,18 +402,32 @@ class Offers extends _$Offers {
             .map((e) => OfferModel.fromJson(e as Map<String, dynamic>))
             .toList();
 
-        // Exclude offers already shown in the nearby section
-        final nearbyIds = state.offers.map((o) => o.id).toSet();
-        final filteredOffers = newOffers
-            .where((o) => !nearbyIds.contains(o.id))
-            .toList();
-
-        final int explorePage = pagination?['page'] as int? ?? 1;
-        final int exploreTotalPages = pagination?['pages'] as int? ?? 1;
-        final bool isExploreHasMore =
+        explorePage = pagination?['page'] as int? ?? pageToFetch;
+        exploreTotalPages = pagination?['pages'] as int? ?? 1;
+        isExploreHasMore =
             pagination?['hasMore'] as bool? ??
             (explorePage < exploreTotalPages);
 
+        // Exclude offers already shown in the nearby section (and <= 25km during search).
+        filteredOffers.addAll(
+          newOffers.where((o) {
+            if (o.id != null && nearbyIds.contains(o.id)) return false;
+            if (excludeNearbyOnSearch && _isNearbyOffer(o)) return false;
+            return true;
+          }),
+        );
+
+        pagesScanned++;
+        if (!isRefresh ||
+            filteredOffers.isNotEmpty ||
+            !isExploreHasMore ||
+            pagesScanned >= _maxSearchScanPages) {
+          break;
+        }
+        pageToFetch = explorePage + 1;
+      }
+
+      if (hasSucceeded) {
         state = state.copyWith(
           exploreOffers: isRefresh
               ? filteredOffers
@@ -321,6 +445,7 @@ class Offers extends _$Offers {
         );
       }
     } catch (e, stack) {
+      if (!ref.mounted || requestSeq != _exploreRequestSeq) return;
       log('Error fetching explore offers: $e', stackTrace: stack);
       state = state.copyWith(
         isExploreLoading: false,
@@ -330,8 +455,13 @@ class Offers extends _$Offers {
   }
 
   void updateSearch(String query) {
-    if (state.searchQuery == query) return;
-    fetchOffers(search: query, isRefresh: true);
+    final trimmed = query.trim();
+    if (state.searchQuery == trimmed) return;
+    fetchOffers(
+      categoryId: state.currentCategoryId,
+      search: trimmed,
+      isRefresh: true,
+    );
   }
 
   void addOffer(OfferModel offer) {
