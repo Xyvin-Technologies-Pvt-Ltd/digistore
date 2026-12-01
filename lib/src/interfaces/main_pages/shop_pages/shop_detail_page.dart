@@ -22,13 +22,16 @@ import '../../../data/providers/shops_provider.dart';
 import '../../../data/providers/shop_products_provider.dart';
 import '../../../data/providers/services_provider.dart';
 import '../../../data/providers/bulk_redemption_provider.dart';
+import '../../../data/providers/user_type_provider.dart';
 import '../../../data/models/service_model.dart';
+import '../../../data/utils/global_variables.dart';
 import '../../../data/utils/interactive_feedback_button.dart';
 import '../services/service_details_page.dart';
 
 import '../../components/shops/shop_branches.dart';
 import '../../../../src/data/models/business_info.dart';
 import '../../../data/providers/branches.dart';
+import '../../components/guest_login_dialog.dart';
 import '../../components/primary_button.dart';
 import '../../components/offers/redeemable_offers_sheet.dart';
 
@@ -133,8 +136,63 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
         ? 'Menu'
         : 'Explore Services';
 
+    final isPartner =
+        ref.watch(userTypeProvider) == UserType.partner ||
+        GlobalVariables.isPartner;
+    final showShopRedeemBar =
+        !isPartner &&
+        shopId.isNotEmpty &&
+        !(fullShopAsync?.isLoading == true && widget.shop == null);
+
     return Scaffold(
       backgroundColor: kWhite,
+      bottomNavigationBar: showShopRedeemBar
+          ? Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                  top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
+                ),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                screenSize.responsivePadding(16),
+                12,
+                screenSize.responsivePadding(16),
+                MediaQuery.of(context).padding.bottom > 0
+                    ? MediaQuery.of(context).padding.bottom + 8
+                    : 16,
+              ),
+              child: PrimaryButton(
+                text: 'Redeem',
+                onPressed: () {
+                  if (GlobalVariables.isGuest) {
+                    GuestLoginDialog.show(
+                      context,
+                      title: 'Login Required',
+                      subtitle:
+                          'Please login or register to redeem at this shop.',
+                    );
+                    return;
+                  }
+                  final coverImage =
+                      currentShop?.businessInfo?.coverImage ??
+                      currentShop?.businessInfo?.businessLogo;
+                  Navigator.of(context).pushNamed(
+                    'redemptionInstructions',
+                    arguments: {
+                      'isShopRedemption': true,
+                      'shopId': shopId,
+                      'id': shopId,
+                      'title': currentShopName,
+                      'shopName': currentShopName,
+                      'imageUrl': ?coverImage,
+                    },
+                  );
+                },
+              ),
+            )
+          : null,
       body: fullShopAsync?.isLoading == true && widget.shop == null
           ? const Center(child: CircularProgressIndicator(color: kPrimaryColor))
           : CustomScrollView(

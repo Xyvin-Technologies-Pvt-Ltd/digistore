@@ -370,7 +370,7 @@ class ApiProvider {
 
       _safeLog('API PUT MULTIPART', '$baseUrl$endpoint');
 
-      final streamedResponse = await request.send();
+      final streamedResponse = await _client.send(request);
       final responseBody = await streamedResponse.stream.bytesToString();
       final decoded = json.decode(responseBody);
       _safeLog('API PUT MULTIPART data ', '$decoded');
@@ -413,7 +413,7 @@ class ApiProvider {
 
       _safeLog('API POST MULTIPART', '$baseUrl$endpoint');
       _safeLog('API POST MULTIPART fields', '${request.fields}');
-      final streamedResponse = await request.send();
+      final streamedResponse = await _client.send(request);
       final responseBody = await streamedResponse.stream.bytesToString();
       final decoded = json.decode(responseBody);
 

@@ -144,9 +144,14 @@ class _OfferDetailPageState extends ConsumerState<OfferDetailPage> {
             : null);
 
     final partnerIdObj = widget.args['partnerId'];
-    final String partnerId = (partnerIdObj is Map)
-        ? (partnerIdObj['_id'] ?? partnerIdObj['id'] ?? '')
+    final String rawPartnerId = (partnerIdObj is Map)
+        ? (partnerIdObj['_id'] ?? partnerIdObj['id'] ?? '').toString()
         : (partnerIdObj?.toString() ?? '');
+    final String partnerId = rawPartnerId.isNotEmpty
+        ? rawPartnerId
+        : (cachedOffer?.partnerId?.id ??
+              widget.args['shopId']?.toString() ??
+              '');
 
     final ShopModel? fetchedShop = partnerId.isNotEmpty
         ? ref.watch(getShopByPartnerIdProvider(partnerId)).value
@@ -1847,7 +1852,9 @@ class _OfferDetailPageState extends ConsumerState<OfferDetailPage> {
               height: 52,
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: (isPartner && !isOfferActive) || isRedeeming
+                onPressed: (isPartner && !isOfferActive) ||
+                        isRedeeming ||
+                        isNavigatingToShop
                     ? null
                     : () {
                         if (GlobalVariables.isGuest) {
@@ -1860,37 +1867,34 @@ class _OfferDetailPageState extends ConsumerState<OfferDetailPage> {
                           return;
                         }
 
-                        final offerDetails = {
-                          ...widget.args,
-                          'title': title,
-                          'subtitle': subtitle,
-                          'imageUrl': imageUrl,
-                          'id': widget.args['id'] ?? widget.args['_id'],
-                          'pointsCost': effectivePointsCost,
-                          'offerPrice': offerPrice,
-                          'originalPrice': originalPrice,
-                        };
                         if (isPartner) {
+                          final offerDetails = {
+                            ...widget.args,
+                            'title': title,
+                            'subtitle': subtitle,
+                            'imageUrl': imageUrl,
+                            'id': widget.args['id'] ?? widget.args['_id'],
+                            'pointsCost': effectivePointsCost,
+                            'offerPrice': offerPrice,
+                            'originalPrice': originalPrice,
+                          };
                           Navigator.of(context).pushNamed(
                             'partnerRedemption',
                             arguments: offerDetails,
                           );
+                        } else if (fetchedShop != null) {
+                          Navigator.of(context).pushNamed(
+                            'shopDetail',
+                            arguments: fetchedShop,
+                          );
+                        } else if (partnerId.isNotEmpty) {
+                          _navigateToShop(partnerId);
                         } else {
-                          if (isScratchCard && !isScratched) {
-                            Navigator.of(context)
-                                .pushNamed(
-                                  'scratchCard',
-                                  arguments: offerDetails,
-                                )
-                                .then((_) {
-                                  if (mounted) setState(() {});
-                                });
-                          } else {
-                            Navigator.of(context).pushNamed(
-                              'redemptionInstructions',
-                              arguments: offerDetails,
-                            );
-                          }
+                          ToastService().showToast(
+                            context,
+                            'No shop found for this offer.',
+                            type: ToastType.error,
+                          );
                         }
                       },
                 style: ElevatedButton.styleFrom(
@@ -1903,7 +1907,7 @@ class _OfferDetailPageState extends ConsumerState<OfferDetailPage> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: isRedeeming
+                child: (isRedeeming || isNavigatingToShop)
                     ? const SizedBox(
                         width: 24,
                         height: 24,
@@ -1917,7 +1921,7 @@ class _OfferDetailPageState extends ConsumerState<OfferDetailPage> {
                     : Text(
                         isPartner
                         ? 'Initiate Redemption'
-                        : 'Redeem Offer',
+                        : 'Redeem at Shop',
                         style: TextStyle(
                           fontFamily: 'Poppins',
                           fontSize: 16,

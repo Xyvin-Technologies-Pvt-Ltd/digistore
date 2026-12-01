@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:pin_code_fields/pin_code_fields.dart';
 import '../../../data/constants/color_constants.dart';
 import '../../../data/constants/style_constants.dart';
@@ -15,9 +17,10 @@ import '../../components/primary_text_field.dart';
 import '../../../data/providers/offers_provider.dart';
 import '../../../data/providers/home_provider.dart';
 import '../../../data/models/home_data_model.dart';
+import '../../../data/services/shop_redemption_repository.dart';
 import '../../../data/services/toast_service.dart';
 
-enum _RedemptionView { instructions, otp, qr }
+enum _RedemptionView { instructions, otp, qr, bill }
 
 class RedemptionInstructionsPage extends ConsumerStatefulWidget {
   final Map<String, dynamic>? args;
@@ -34,6 +37,7 @@ class _RedemptionInstructionsPageState
   final PinInputController _otpController = PinInputController();
   final TextEditingController _saleAmountController = TextEditingController();
   final TextEditingController _pointsInputController = TextEditingController();
+  final TextEditingController _voucherController = TextEditingController();
 
   String _otp = '';
   String? _redemptionId;
@@ -43,6 +47,7 @@ class _RedemptionInstructionsPageState
   String? _paymentMode;
   int? _overridePointsToUse;
   String? _overridePaymentMode;
+  String? _billImagePath;
 
   int _getUserPointsBalance() {
     int pts = (widget.args?['userPointsBalance'] ?? widget.args?['pointsBalance']) as int? ?? 0;
@@ -64,6 +69,7 @@ class _RedemptionInstructionsPageState
   bool _isInitiatingOtp = false;
   bool _isGeneratingQr = false;
   bool _isVerifying = false;
+  bool _isSubmittingBill = false;
 
   _RedemptionView _view = _RedemptionView.instructions;
   Uint8List? _qrImageBytes;
@@ -97,12 +103,34 @@ class _RedemptionInstructionsPageState
     _saleAmountController.removeListener(_onSaleAmountChanged);
     _saleAmountController.dispose();
     _pointsInputController.dispose();
+    _voucherController.dispose();
     super.dispose();
+  }
+
+  bool get _isShopRedemption =>
+      widget.args?['isShopRedemption'] == true ||
+      (widget.args?['shopId'] != null &&
+          widget.args!['shopId'].toString().trim().isNotEmpty);
+
+  String? get _shopId {
+    final id = widget.args?['shopId'] ?? widget.args?['id'] ?? widget.args?['_id'];
+    return id?.toString().trim();
   }
 
   String? get _offerId {
     final id = widget.args?['id'] ?? widget.args?['_id'];
     return id?.toString();
+  }
+
+  String? get _optionalVoucherCode {
+    final v = _voucherController.text.trim();
+    return v.isEmpty ? null : v;
+  }
+
+  double? get _optionalEnteredSaleAmount {
+    final parsed = double.tryParse(_saleAmountController.text.trim());
+    if (parsed != null && parsed > 0) return parsed;
+    return _effectiveBillAmount > 0 ? _effectiveBillAmount : null;
   }
 
   static const int _coinsPerRupee = 10;
@@ -254,11 +282,12 @@ class _RedemptionInstructionsPageState
 
   Future<void> _initiateRedemption() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final offerId = _offerId;
-    if (offerId == null || offerId.isEmpty) {
+    final isShop = _isShopRedemption;
+    final targetId = isShop ? _shopId : _offerId;
+    if (targetId == null || targetId.isEmpty) {
       ToastService().showToast(
         context,
-        'Invalid offer details',
+        isShop ? 'Invalid shop details' : 'Invalid offer details',
         type: ToastType.error,
       );
       return;
@@ -266,9 +295,20 @@ class _RedemptionInstructionsPageState
 
     setState(() => _isInitiatingOtp = true);
 
-    final response = await ref
-        .read(offersProvider.notifier)
-        .customerInitiateRedemption(offerId, pointsToUse: _effectivePointsToUse);
+    final response = isShop
+        ? await ref
+            .read(shopRedemptionRepositoryProvider)
+            .initiateOtp(
+              shopId: targetId,
+              voucherCode: _optionalVoucherCode,
+              saleAmount: _optionalEnteredSaleAmount,
+            )
+        : await ref
+            .read(offersProvider.notifier)
+            .customerInitiateRedemption(
+              targetId,
+              pointsToUse: _effectivePointsToUse,
+            );
 
     setState(() => _isInitiatingOtp = false);
 
@@ -334,11 +374,12 @@ class _RedemptionInstructionsPageState
 
   Future<void> _generateQr() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final offerId = _offerId;
-    if (offerId == null || offerId.isEmpty) {
+    final isShop = _isShopRedemption;
+    final targetId = isShop ? _shopId : _offerId;
+    if (targetId == null || targetId.isEmpty) {
       ToastService().showToast(
         context,
-        'Invalid offer details',
+        isShop ? 'Invalid shop details' : 'Invalid offer details',
         type: ToastType.error,
       );
       return;
@@ -346,9 +387,17 @@ class _RedemptionInstructionsPageState
 
     setState(() => _isGeneratingQr = true);
 
-    final response = await ref
-        .read(offersProvider.notifier)
-        .customerInitiateQrRedemption(offerId);
+    final response = isShop
+        ? await ref
+            .read(shopRedemptionRepositoryProvider)
+            .initiateQr(
+              shopId: targetId,
+              voucherCode: _optionalVoucherCode,
+              saleAmount: _optionalEnteredSaleAmount,
+            )
+        : await ref
+            .read(offersProvider.notifier)
+            .customerInitiateQrRedemption(targetId);
 
     setState(() => _isGeneratingQr = false);
 
@@ -400,6 +449,33 @@ class _RedemptionInstructionsPageState
     }
   }
 
+  void _navigateToVerified(
+    Map<String, dynamic> dataMap,
+    double? saleAmt,
+    int ptsToUse,
+  ) {
+    ref.read(userProvider.notifier).getProfile();
+
+    ToastService().showToast(
+      context,
+      'Redemption completed successfully!',
+      type: ToastType.success,
+    );
+    Navigator.of(context).pushReplacementNamed(
+      'redemptionVerified',
+      arguments: {
+        'redemption': dataMap,
+        'offer': widget.args,
+        'pointsUsed': dataMap['pointsUsed'] ?? ptsToUse,
+        'cashDue': dataMap['cashAmount'] ?? _effectiveCashDue,
+        'paymentMode': dataMap['paymentMode'] ?? _effectivePaymentMode,
+        'saleAmount': dataMap['saleAmount'] ?? saleAmt,
+        'pointsEarned': dataMap['pointsEarned'],
+        'pointConversionRate': dataMap['pointConversionRate'],
+      },
+    );
+  }
+
   Future<void> _verifyOtp() async {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_redemptionId == null) return;
@@ -420,42 +496,113 @@ class _RedemptionInstructionsPageState
         (_effectiveBillAmount > 0 ? _effectiveBillAmount : null);
     final ptsToUse = _effectivePointsToUse;
 
-    final response = await ref
-        .read(offersProvider.notifier)
-        .customerVerifyRedemptionOtp(
-          redemptionId: _redemptionId!,
-          otp: _otp,
-          saleAmount: saleAmt,
-          pointsToUse: ptsToUse,
-        );
+    final response = _isShopRedemption
+        ? await ref
+            .read(shopRedemptionRepositoryProvider)
+            .verifyOtp(
+              redemptionId: _redemptionId!,
+              otp: _otp,
+              saleAmount: saleAmt,
+              pointsToUse: ptsToUse,
+              voucherCode: _optionalVoucherCode,
+            )
+        : await ref
+            .read(offersProvider.notifier)
+            .customerVerifyRedemptionOtp(
+              redemptionId: _redemptionId!,
+              otp: _otp,
+              saleAmount: saleAmt,
+              pointsToUse: ptsToUse,
+            );
 
     setState(() => _isVerifying = false);
 
     if (response.success && mounted) {
-      // Refresh profile to update points balance immediately
-      ref.read(userProvider.notifier).getProfile();
-
-      ToastService().showToast(
-        context,
-        'Redemption completed successfully!',
-        type: ToastType.success,
-      );
-      Navigator.of(context).pushReplacementNamed(
-        'redemptionVerified',
-        arguments: {
-          'redemption': response.data?['data'] ?? response.data,
-          'offer': widget.args,
-          'pointsUsed': response.data?['data']?['pointsUsed'] ?? ptsToUse,
-          'cashDue': response.data?['data']?['cashAmount'] ?? _effectiveCashDue,
-          'paymentMode': response.data?['data']?['paymentMode'] ?? _effectivePaymentMode,
-          'saleAmount': response.data?['data']?['saleAmount'] ?? saleAmt,
-          'pointsEarned': response.data?['data']?['pointsEarned'],
-        },
-      );
+      final dataMap = response.data?['data'] is Map
+          ? Map<String, dynamic>.from(response.data!['data'] as Map)
+          : (response.data is Map
+              ? Map<String, dynamic>.from(response.data as Map)
+              : <String, dynamic>{});
+      _navigateToVerified(dataMap, saleAmt, ptsToUse);
     } else if (mounted) {
       ToastService().showToast(
         context,
         response.message ?? 'Verification failed',
+        type: ToastType.error,
+      );
+    }
+  }
+
+  Future<void> _pickBillImage() async {
+    final picker = ImagePicker();
+    final file = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
+    if (file == null || !mounted) return;
+    final bytes = await File(file.path).length();
+    if (!mounted) return;
+    if (bytes > 10 * 1024 * 1024) {
+      ToastService().showToast(
+        context,
+        'Bill image must be 10 MB or smaller.',
+        type: ToastType.warning,
+      );
+      return;
+    }
+    setState(() => _billImagePath = file.path);
+  }
+
+  Future<void> _submitBillRedemption() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final shopId = _shopId;
+    if (shopId == null || shopId.isEmpty) {
+      ToastService().showToast(
+        context,
+        'Invalid shop details',
+        type: ToastType.error,
+      );
+      return;
+    }
+
+    final enteredSale = double.tryParse(_saleAmountController.text.trim());
+    final saleAmt = enteredSale ?? (_effectiveBillAmount > 0 ? _effectiveBillAmount : null);
+    if (saleAmt == null || saleAmt < 0) {
+      ToastService().showToast(
+        context,
+        'Please enter a valid bill amount',
+        type: ToastType.warning,
+      );
+      return;
+    }
+
+    setState(() => _isSubmittingBill = true);
+
+    final ptsToUse = _effectivePointsToUse;
+    final response = await ref
+        .read(shopRedemptionRepositoryProvider)
+        .redeemWithBill(
+          shopId: shopId,
+          saleAmount: saleAmt,
+          pointsToUse: ptsToUse,
+          voucherCode: _optionalVoucherCode,
+          billFilePath: _billImagePath,
+        );
+
+    if (!mounted) return;
+    setState(() => _isSubmittingBill = false);
+
+    if (response.success) {
+      final dataMap = response.data?['data'] is Map
+          ? Map<String, dynamic>.from(response.data!['data'] as Map)
+          : (response.data is Map
+              ? Map<String, dynamic>.from(response.data as Map)
+              : <String, dynamic>{});
+      _navigateToVerified(dataMap, saleAmt, ptsToUse);
+    } else {
+      ToastService().showToast(
+        context,
+        response.message ?? 'Bill redemption failed',
         type: ToastType.error,
       );
     }
@@ -474,6 +621,7 @@ class _RedemptionInstructionsPageState
       _RedemptionView.instructions => 'Redemption Steps',
       _RedemptionView.otp => _returnedOtp != null ? 'Share OTP with Cashier' : 'Enter Merchant OTP',
       _RedemptionView.qr => 'Show QR to Merchant',
+      _RedemptionView.bill => 'Redeem with Bill',
     };
 
     final pointsCost = _computedPointsCost;
@@ -532,11 +680,14 @@ class _RedemptionInstructionsPageState
                 child: Column(
                   children: [
                     Icon(
-                      _view == _RedemptionView.qr
-                          ? Icons.qr_code_2_rounded
-                          : (_returnedOtp != null
-                              ? Icons.pin_rounded
-                              : Icons.storefront_rounded),
+                      switch (_view) {
+                        _RedemptionView.qr => Icons.qr_code_2_rounded,
+                        _RedemptionView.bill => Icons.receipt_long_rounded,
+                        _RedemptionView.otp => _returnedOtp != null
+                            ? Icons.pin_rounded
+                            : Icons.storefront_rounded,
+                        _RedemptionView.instructions => Icons.storefront_rounded,
+                      },
                       size: 58,
                       color: kPrimaryColor,
                     ),
@@ -547,21 +698,45 @@ class _RedemptionInstructionsPageState
                     if (_view == _RedemptionView.instructions) ...[
                       _buildInstructionStep(
                         'Step 1',
-                        'Visit the store that is providing this offer.',
+                        _isShopRedemption
+                            ? 'Visit the store and confirm your bill at the billing counter.'
+                            : 'Visit the store that is providing this offer.',
                         Icons.location_on_outlined,
                       ),
                       const SizedBox(height: 20),
                       _buildInstructionStep(
                         'Step 2',
-                        'Show your redemption OTP or have the cashier scan your QR code at the billing counter.',
+                        _isShopRedemption
+                            ? 'Send an OTP to the partner, show a QR code, or upload your bill at the counter.'
+                            : 'Send an OTP to the partner or have the cashier scan your QR code at the billing counter.',
                         Icons.sms_outlined,
                       ),
-                      if (pointsCost > 0) ...[
+                      if (pointsCost > 0 || pointsToUse > 0) ...[
                         const SizedBox(height: 20),
                         _buildInstructionStep(
                           'Step 3',
                           'Your $pointsToUse points will be deducted. Pay the remaining ₹${_formatRupees(cashDue)} cash at the counter and earn bonus loyalty coins!',
                           Icons.currency_rupee_rounded,
+                        ),
+                      ],
+                      if (_isShopRedemption) ...[
+                        const SizedBox(height: 20),
+                        PrimaryTextField(
+                          controller: _saleAmountController,
+                          label: 'Bill / Sale Amount (Optional for OTP / QR)',
+                          hint: 'Enter amount (₹)',
+                          type: TextFieldType.number,
+                          prefixIcon: const Icon(
+                            Icons.currency_rupee_rounded,
+                            color: kPrimaryColor,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        PrimaryTextField(
+                          controller: _voucherController,
+                          label: 'Voucher / Promo Code (Optional)',
+                          hint: 'Enter voucher code',
                         ),
                       ],
                     ] else if (_view == _RedemptionView.otp) ...[
@@ -705,6 +880,70 @@ class _RedemptionInstructionsPageState
                           ],
                         ),
                       ),
+                    ] else if (_view == _RedemptionView.bill) ...[
+                      Text(
+                        'Enter the bill amount and optionally upload a photo of your receipt (JPEG, PNG, or WebP, max 10 MB).',
+                        style: kSmallerTitleM.copyWith(
+                          color: kSecondaryTextColor,
+                          height: 1.5,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 20),
+                      PrimaryTextField(
+                        controller: _saleAmountController,
+                        label: 'Bill / Sale Amount (Required)',
+                        hint: 'Enter amount (₹)',
+                        type: TextFieldType.number,
+                        prefixIcon: const Icon(
+                          Icons.currency_rupee_rounded,
+                          color: kPrimaryColor,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      PrimaryTextField(
+                        controller: _voucherController,
+                        label: 'Voucher / Promo Code (Optional)',
+                        hint: 'Enter voucher code',
+                      ),
+                      const SizedBox(height: 16),
+                      if (_billImagePath != null) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.file(
+                            File(_billImagePath!),
+                            height: 140,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          onPressed: _isSubmittingBill ? null : _pickBillImage,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: kPrimaryColor,
+                            side: const BorderSide(
+                              color: kPrimaryColor,
+                              width: 1.2,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: const Icon(Icons.upload_file_rounded, size: 20),
+                          label: Text(
+                            _billImagePath == null
+                                ? 'Attach Bill Photo (Optional)'
+                                : 'Change Bill Photo',
+                            style: kSmallerTitleSB.copyWith(color: kPrimaryColor),
+                          ),
+                        ),
+                      ),
                     ] else ...[
                       Text(
                         'Show this QR code to the cashier. They will scan it in the partner app to complete your redemption.',
@@ -777,9 +1016,9 @@ class _RedemptionInstructionsPageState
 
               if (_view == _RedemptionView.instructions) ...[
                 PrimaryButton(
-                  text: 'Show OTP at Store',
+                  text: 'Send OTP to Partner',
                   isLoading: _isInitiatingOtp,
-                  isEnabled: !(_isInitiatingOtp || _isGeneratingQr),
+                  isEnabled: !(_isInitiatingOtp || _isGeneratingQr || _isSubmittingBill),
                   onPressed: () => _initiateRedemption(),
                 ),
                 const SizedBox(height: 12),
@@ -787,7 +1026,7 @@ class _RedemptionInstructionsPageState
                   width: double.infinity,
                   height: 52,
                   child: OutlinedButton.icon(
-                    onPressed: (_isGeneratingQr || _isInitiatingOtp)
+                    onPressed: (_isGeneratingQr || _isInitiatingOtp || _isSubmittingBill)
                         ? null
                         : _generateQr,
                     style: OutlinedButton.styleFrom(
@@ -816,6 +1055,37 @@ class _RedemptionInstructionsPageState
                     ),
                   ),
                 ),
+                if (_isShopRedemption) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      onPressed: (_isGeneratingQr || _isInitiatingOtp || _isSubmittingBill)
+                          ? null
+                          : () {
+                              setState(() {
+                                _view = _RedemptionView.bill;
+                              });
+                            },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: kPrimaryColor,
+                        side: const BorderSide(color: kPrimaryColor, width: 1.5),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.receipt_long_rounded, size: 20),
+                      label: Text(
+                        'Redeem with Bill',
+                        style: kSmallTitleR.copyWith(
+                          color: kPrimaryColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(),
@@ -829,6 +1099,20 @@ class _RedemptionInstructionsPageState
                   text: 'Verify & Complete Redemption',
                   isLoading: _isVerifying,
                   onPressed: () => _verifyOtp(),
+                ),
+                const SizedBox(height: 16),
+                TextButton(
+                  onPressed: _resetToInstructions,
+                  child: Text(
+                    'Cancel / Go Back',
+                    style: kSmallerTitleM.copyWith(color: kSecondaryTextColor),
+                  ),
+                ),
+              ] else if (_view == _RedemptionView.bill) ...[
+                PrimaryButton(
+                  text: 'Submit & Complete Redemption',
+                  isLoading: _isSubmittingBill,
+                  onPressed: _submitBillRedemption,
                 ),
                 const SizedBox(height: 16),
                 TextButton(

@@ -12,6 +12,7 @@ import '../../../data/constants/style_constants.dart';
 import '../../../data/providers/bulk_redemption_provider.dart';
 import '../../../data/providers/offers_provider.dart';
 import '../../../data/providers/screen_size_provider.dart';
+import '../../../data/services/shop_redemption_repository.dart';
 import '../../../data/services/toast_service.dart';
 import '../../components/primary_button.dart';
 import '../../components/primary_text_field.dart';
@@ -263,6 +264,12 @@ class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage> {
 
     final redemptionId = payload['redemptionId']?.toString();
     final offerId = payload['offerId']?.toString();
+    final shopId = payload['shopId']?.toString();
+    final isShopQr =
+        type == 'shop_redemption' ||
+        (shopId != null &&
+            shopId.isNotEmpty &&
+            (offerId == null || offerId.isEmpty));
 
     if (redemptionId == null || redemptionId.isEmpty) {
       await _handleScanError('QR code is missing redemption details.');
@@ -270,7 +277,8 @@ class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage> {
     }
 
     final expectedOfferId = _expectedOfferId;
-    if (expectedOfferId != null &&
+    if (!isShopQr &&
+        expectedOfferId != null &&
         offerId != null &&
         offerId.isNotEmpty &&
         offerId != expectedOfferId) {
@@ -294,6 +302,7 @@ class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage> {
       redemptionId: redemptionId,
       qrToken: raw.trim(),
       saleAmount: saleAmount,
+      isShopQr: isShopQr,
     );
   }
 
@@ -313,6 +322,7 @@ class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage> {
     required String redemptionId,
     required String qrToken,
     required double saleAmount,
+    bool isShopQr = false,
   }) async {
     if (!mounted) return;
 
@@ -323,13 +333,21 @@ class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage> {
           const Center(child: CircularProgressIndicator(color: kPrimaryColor)),
     );
 
-    final response = await ref
-        .read(offersProvider.notifier)
-        .partnerScanQrRedemption(
-          redemptionId: redemptionId,
-          qrToken: qrToken,
-          saleAmount: saleAmount,
-        );
+    final response = isShopQr
+        ? await ref
+            .read(shopRedemptionRepositoryProvider)
+            .partnerScanQr(
+              redemptionId: redemptionId,
+              qrToken: qrToken,
+              saleAmount: saleAmount,
+            )
+        : await ref
+            .read(offersProvider.notifier)
+            .partnerScanQrRedemption(
+              redemptionId: redemptionId,
+              qrToken: qrToken,
+              saleAmount: saleAmount,
+            );
 
     if (!mounted) return;
     Navigator.of(context).pop(); // dismiss loader
