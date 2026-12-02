@@ -155,6 +155,28 @@ void main() {
     expect(
       isNewUserInOtpResponse({
         'success': true,
+        'data': {
+          'message': 'OTP sent successfully',
+          'expiresInMinutes': 5,
+          'isNew': false,
+        },
+      }),
+      isFalse,
+    );
+    expect(
+      isNewUserInOtpResponse({
+        'success': true,
+        'data': {
+          'message': 'OTP sent successfully',
+          'expiresInMinutes': 5,
+          'isNew': true,
+        },
+      }),
+      isTrue,
+    );
+    expect(
+      isNewUserInOtpResponse({
+        'success': true,
         'data': {'isNewUser': false},
       }),
       isFalse,

@@ -47,14 +47,19 @@ class _RedemptionInstructionsPageState
   String? _paymentMode;
   int? _overridePointsToUse;
   String? _overridePaymentMode;
+  bool _userEditedPoints = false;
   String? _billImagePath;
 
-  int _getUserPointsBalance() {
+  int _getUserPointsBalance({bool watch = true}) {
     int pts = (widget.args?['userPointsBalance'] ?? widget.args?['pointsBalance']) as int? ?? 0;
-    final userPts = ref.watch(userProvider)?.pointsBalance ?? 0;
+    final userPts = (watch ? ref.watch(userProvider) : ref.read(userProvider))
+            ?.pointsBalance ??
+        0;
     if (userPts > pts) pts = userPts;
     try {
-      final homeDataState = ref.watch(homeDataProvider).value;
+      final homeDataState =
+          (watch ? ref.watch(homeDataProvider) : ref.read(homeDataProvider))
+              .value;
       if (homeDataState is CustomerHomeState) {
         final loyaltyCard = homeDataState.data.loyaltyCard;
         if (loyaltyCard?.pointsBalance != null) {
@@ -88,6 +93,12 @@ class _RedemptionInstructionsPageState
     if (initialPts != null && initialPts > 0) {
       _pointsInputController.text = initialPts.toString();
       _overridePointsToUse = initialPts;
+      _userEditedPoints = true;
+    } else {
+      final balance = _getUserPointsBalance(watch: false);
+      final defaultMode = _resolvePaymentModeForBalance(balance);
+      final defaultPts = _defaultPointsFor(balance, defaultMode);
+      _pointsInputController.text = defaultPts.toString();
     }
   }
 
@@ -174,13 +185,12 @@ class _RedemptionInstructionsPageState
     return rounded.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
-  String get _effectivePaymentMode {
+  String _resolvePaymentModeForBalance(int userBalance) {
     if (_overridePaymentMode != null) return _overridePaymentMode!;
     if (_paymentMode != null) return _paymentMode!;
     if (widget.args?['paymentMode'] != null) {
       return widget.args!['paymentMode'].toString();
     }
-    final userBalance = _getUserPointsBalance();
     if (userBalance > 0) {
       final requiredFullPts = _maxPointsForBill(_effectiveBillAmount);
       if (requiredFullPts > 0 && userBalance >= requiredFullPts) {
@@ -190,6 +200,18 @@ class _RedemptionInstructionsPageState
     }
     return 'full_cash';
   }
+
+  int _defaultPointsFor(int userBalance, String mode) {
+    if (mode == 'full_cash') return 0;
+    final maxTarget = _maxPointsForBill(_effectiveBillAmount);
+    final maxUsable =
+        maxTarget > 0 ? math.min(userBalance, maxTarget) : userBalance;
+    if (mode == 'full_points') return maxUsable;
+    return maxUsable > 0 ? (maxUsable ~/ 2).clamp(1, maxUsable) : 0;
+  }
+
+  String get _effectivePaymentMode =>
+      _resolvePaymentModeForBalance(_getUserPointsBalance());
 
   int get _effectivePointsToUse {
     final mode = _effectivePaymentMode;
@@ -633,16 +655,26 @@ class _RedemptionInstructionsPageState
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       behavior: HitTestBehavior.opaque,
       child: Scaffold(
-        backgroundColor: kWhite,
+        backgroundColor: const Color(0xFFF6F8FC),
       appBar: AppBar(
-        backgroundColor: kWhite,
+        backgroundColor: const Color(0xFFF6F8FC),
         elevation: 0,
         scrolledUnderElevation: 0,
+        titleSpacing: 0,
+        centerTitle: false,
+        title: Text(
+          'Redeem Points',
+          style: kSubHeadingM.copyWith(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF0F172A),
+          ),
+        ),
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back_ios_new,
-            size: 20,
-            color: kTextColor,
+            size: 18,
+            color: Color(0xFF0F172A),
           ),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -664,82 +696,93 @@ class _RedemptionInstructionsPageState
 
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(22),
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFF0F0F0)),
+                  border: Border.all(color: const Color(0xFFE8EEF5)),
                   boxShadow: [
                     BoxShadow(
-                      color: kGrey.withValues(alpha: 0.05),
-                      blurRadius: 10,
+                      color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                      blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
                   ],
                 ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      switch (_view) {
-                        _RedemptionView.qr => Icons.qr_code_2_rounded,
-                        _RedemptionView.bill => Icons.receipt_long_rounded,
-                        _RedemptionView.otp => _returnedOtp != null
-                            ? Icons.pin_rounded
-                            : Icons.storefront_rounded,
-                        _RedemptionView.instructions => Icons.storefront_rounded,
-                      },
-                      size: 58,
-                      color: kPrimaryColor,
-                    ),
-                    const SizedBox(height: 18),
-                    Text(title, style: kSubHeadingM.copyWith(fontSize: 22)),
-                    const SizedBox(height: 24),
-
                     if (_view == _RedemptionView.instructions) ...[
+                      Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF5046E5),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.storefront_rounded,
+                              size: 22,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Redemption Steps',
+                            style: kSubHeadingM.copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
                       _buildInstructionStep(
-                        'Step 1',
+                        'STEP 1',
                         _isShopRedemption
                             ? 'Visit the store and confirm your bill at the billing counter.'
                             : 'Visit the store that is providing this offer.',
                         Icons.location_on_outlined,
+                        showConnector: true,
                       ),
-                      const SizedBox(height: 20),
                       _buildInstructionStep(
-                        'Step 2',
+                        'STEP 2',
                         _isShopRedemption
                             ? 'Send an OTP to the partner, show a QR code, or upload your bill at the counter.'
                             : 'Send an OTP to the partner or have the cashier scan your QR code at the billing counter.',
                         Icons.sms_outlined,
+                        showConnector: false,
                       ),
-                      if (pointsCost > 0 || pointsToUse > 0) ...[
-                        const SizedBox(height: 20),
-                        _buildInstructionStep(
-                          'Step 3',
-                          'Your $pointsToUse points will be deducted. Pay the remaining ₹${_formatRupees(cashDue)} cash at the counter and earn bonus loyalty coins!',
-                          Icons.currency_rupee_rounded,
+                    ] else ...[
+                      Center(
+                        child: Column(
+                          children: [
+                            Icon(
+                              switch (_view) {
+                                _RedemptionView.qr => Icons.qr_code_2_rounded,
+                                _RedemptionView.bill => Icons.receipt_long_rounded,
+                                _RedemptionView.otp => _returnedOtp != null
+                                    ? Icons.pin_rounded
+                                    : Icons.storefront_rounded,
+                                _RedemptionView.instructions =>
+                                  Icons.storefront_rounded,
+                              },
+                              size: 58,
+                              color: kPrimaryColor,
+                            ),
+                            const SizedBox(height: 18),
+                            Text(
+                              title,
+                              style: kSubHeadingM.copyWith(fontSize: 22),
+                            ),
+                            const SizedBox(height: 24),
+                          ],
                         ),
-                      ],
-                      if (_isShopRedemption) ...[
-                        const SizedBox(height: 20),
-                        PrimaryTextField(
-                          controller: _saleAmountController,
-                          label: 'Bill / Sale Amount (Optional for OTP / QR)',
-                          hint: 'Enter amount (₹)',
-                          type: TextFieldType.number,
-                          prefixIcon: const Icon(
-                            Icons.currency_rupee_rounded,
-                            color: kPrimaryColor,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        PrimaryTextField(
-                          controller: _voucherController,
-                          label: 'Voucher / Promo Code (Optional)',
-                          hint: 'Enter voucher code',
-                        ),
-                      ],
-                    ] else if (_view == _RedemptionView.otp) ...[
+                      ),
+                      if (_view == _RedemptionView.otp) ...[
                       if (_returnedOtp != null) ...[
                         // Prominent OTP Display for Customer to Share
                         Container(
@@ -1007,12 +1050,47 @@ class _RedemptionInstructionsPageState
                           ],
                         ),
                       ),
+                      ],
                     ],
                   ],
                 ),
               ),
 
-              const SizedBox(height: 24),
+              if (_view == _RedemptionView.instructions && _isShopRedemption) ...[
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFE8EEF5)),
+                  ),
+                  child: Column(
+                    children: [
+                      PrimaryTextField(
+                        controller: _saleAmountController,
+                        label: 'Bill / Sale Amount (Optional for OTP / QR)',
+                        hint: 'Enter amount (₹)',
+                        type: TextFieldType.number,
+                        prefixIcon: const Icon(
+                          Icons.currency_rupee_rounded,
+                          color: kPrimaryColor,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      PrimaryTextField(
+                        controller: _voucherController,
+                        label: 'Voucher / Promo Code (Optional)',
+                        hint: 'Enter voucher code',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 20),
 
               if (_view == _RedemptionView.instructions) ...[
                 PrimaryButton(
@@ -1169,6 +1247,23 @@ class _RedemptionInstructionsPageState
     final userBalanceRupees = _pointsToRupees(userBalance);
     final savedRupees = _pointsToRupees(pointsToUse);
     final remainingAfterMax = math.max(0.0, billAmt - userBalanceRupees);
+    final hasKnownBill = billAmt > 0 || _cashDue != null;
+
+    if (!_userEditedPoints &&
+        _pointsInputController.text != pointsToUse.toString()) {
+      final target = pointsToUse.toString();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _userEditedPoints) return;
+        if (_pointsInputController.text != target) {
+          _pointsInputController.value = TextEditingValue(
+            text: target,
+            selection: TextSelection.collapsed(offset: target.length),
+          );
+        }
+      });
+    }
+
+    const primaryIndigo = Color(0xFF5046E5);
 
     Color badgeBg;
     Color badgeColor;
@@ -1176,13 +1271,13 @@ class _RedemptionInstructionsPageState
     switch (mode) {
       case 'full_points':
         badgeText = 'Full Points';
-        badgeBg = const Color(0xFFDEF7EC);
-        badgeColor = const Color(0xFF03543F);
+        badgeBg = const Color(0xFFDCFCE7);
+        badgeColor = const Color(0xFF15803D);
         break;
       case 'partial':
         badgeText = 'Split';
-        badgeBg = const Color(0xFFE1EFFE);
-        badgeColor = const Color(0xFF1E429F);
+        badgeBg = const Color(0xFFDBEAFE);
+        badgeColor = const Color(0xFF2563EB);
         break;
       default:
         badgeText = 'Full Cash';
@@ -1190,17 +1285,29 @@ class _RedemptionInstructionsPageState
         badgeColor = const Color(0xFF92400E);
     }
 
+    final inputBorderColor = switch (mode) {
+      'full_points' => const Color(0xFF10B981),
+      'partial' => primaryIndigo,
+      _ => const Color(0xFFE2E8F0),
+    };
+    final inputBorderWidth = mode == 'full_cash' ? 1.2 : 1.5;
+    final inputStarColor = switch (mode) {
+      'full_points' => const Color(0xFF10B981),
+      'partial' => primaryIndigo,
+      _ => const Color(0xFF94A3B8),
+    };
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFE8EEF5)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
+            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            blurRadius: 12,
             offset: const Offset(0, 4),
           ),
         ],
@@ -1208,65 +1315,89 @@ class _RedemptionInstructionsPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Row: Title & Available Balance
+          // Header Row: Icon + Title & Available Balance
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEEF2FF),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.stars_rounded,
+                  color: primaryIndigo,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF6155F5).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
+                    const Text(
+                      'Redemption Payment',
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
                       ),
-                      child: const Icon(
-                        Icons.stars_rounded,
-                        color: Color(0xFF6155F5),
-                        size: 20,
-                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 1),
+                    RichText(
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      text: TextSpan(
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF64748B),
+                        ),
                         children: [
-                          const Text(
-                            'Redemption Payment Mode',
-                            style: TextStyle(
-                              fontFamily: 'Poppins',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            'Available: $userBalance pts (10 pts = ₹1)',
+                          const TextSpan(text: 'Available: '),
+                          TextSpan(
+                            text: '$userBalance pts',
                             style: const TextStyle(
-                              fontFamily: 'Poppins',
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF6155F5),
+                              fontWeight: FontWeight.w700,
+                              color: primaryIndigo,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
+                          const TextSpan(text: ' · 10 pts = ₹1'),
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          // PAYMENT MODE Row + Active Badge Pill
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'PAYMENT MODE',
+                style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.7,
+                  color: Color(0xFF64748B),
+                ),
+              ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: badgeBg,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   badgeText,
@@ -1281,7 +1412,7 @@ class _RedemptionInstructionsPageState
             ],
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // 3-way Mode Selection Segmented Control
           Container(
@@ -1293,7 +1424,6 @@ class _RedemptionInstructionsPageState
             ),
             child: Row(
               children: [
-                // 1. Full Cash
                 Expanded(
                   child: _buildSelectorTab(
                     label: 'Full Cash',
@@ -1301,6 +1431,7 @@ class _RedemptionInstructionsPageState
                     isSelected: mode == 'full_cash',
                     onTap: () {
                       setState(() {
+                        _userEditedPoints = true;
                         _overridePaymentMode = 'full_cash';
                         _overridePointsToUse = 0;
                         _pointsInputController.text = '0';
@@ -1309,7 +1440,6 @@ class _RedemptionInstructionsPageState
                   ),
                 ),
                 const SizedBox(width: 4),
-                // 2. Split
                 Expanded(
                   child: _buildSelectorTab(
                     label: 'Split',
@@ -1326,9 +1456,15 @@ class _RedemptionInstructionsPageState
                         return;
                       }
                       setState(() {
+                        _userEditedPoints = true;
                         _overridePaymentMode = 'partial';
-                        if (_overridePointsToUse == null || _overridePointsToUse == 0) {
-                          _overridePointsToUse = maxPointsUsable > 0 ? (maxPointsUsable ~/ 2).clamp(1, maxPointsUsable) : 1;
+                        if (_overridePointsToUse == null ||
+                            _overridePointsToUse == 0 ||
+                            (maxPointsUsable > 1 &&
+                                _overridePointsToUse! >= maxPointsUsable)) {
+                          _overridePointsToUse = maxPointsUsable > 0
+                              ? (maxPointsUsable ~/ 2).clamp(1, maxPointsUsable)
+                              : 1;
                         }
                         _pointsInputController.text = _overridePointsToUse.toString();
                       });
@@ -1336,11 +1472,10 @@ class _RedemptionInstructionsPageState
                   ),
                 ),
                 const SizedBox(width: 4),
-                // 3. Full Points
                 Expanded(
                   child: _buildSelectorTab(
                     label: 'Full Points',
-                    icon: Icons.stars_rounded,
+                    icon: Icons.star_outline_rounded,
                     isSelected: mode == 'full_points',
                     isEnabled: userBalance > 0,
                     onTap: () {
@@ -1354,6 +1489,7 @@ class _RedemptionInstructionsPageState
                       }
                       final fullPts = maxPointsUsable > 0 ? maxPointsUsable : userBalance;
                       setState(() {
+                        _userEditedPoints = true;
                         _overridePaymentMode = 'full_points';
                         _overridePointsToUse = fullPts;
                         _pointsInputController.text = fullPts.toString();
@@ -1367,22 +1503,25 @@ class _RedemptionInstructionsPageState
 
           // Mention Full Points Requirement Note when Full Points is selected
           if (mode == 'full_points') ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFBFDBFE)),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFDBEAFE)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.info_outline_rounded,
-                    color: Color(0xFF2563EB),
-                    size: 18,
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(
+                      Icons.info_outline_rounded,
+                      color: Color(0xFF1E40AF),
+                      size: 18,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -1393,9 +1532,9 @@ class _RedemptionInstructionsPageState
                           'Full Points Requirement',
                           style: TextStyle(
                             fontFamily: 'Poppins',
-                            fontSize: 12,
+                            fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E40AF),
+                            color: Color(0xFF1E3A8A),
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -1407,10 +1546,10 @@ class _RedemptionInstructionsPageState
                                   : 'You need loyalty points equal to 100% of your total bill amount (10 pts = ₹1) to use Full Points mode. Once applied, cash due at counter will be ₹0.'),
                           style: const TextStyle(
                             fontFamily: 'Poppins',
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFF1E3A8A),
-                            height: 1.4,
+                            color: Color(0xFF334155),
+                            height: 1.45,
                           ),
                         ),
                       ],
@@ -1421,23 +1560,41 @@ class _RedemptionInstructionsPageState
             ),
           ],
 
-          // Points to Use Input Field (ALWAYS VISIBLE - NEVER DISAPPEARS ON FULL AMOUNT!)
-          const SizedBox(height: 14),
+          // Points to Redeem Label + Max Hint
+          const SizedBox(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Text(
-                  mode == 'full_points'
-                      ? 'Points to redeem (Full Points):'
-                      : (mode == 'full_cash' ? 'Points to redeem (Full Cash):' : 'Points to redeem:'),
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF475569),
-                  ),
+                child: RichText(
                   overflow: TextOverflow.ellipsis,
+                  text: TextSpan(
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF0F172A),
+                    ),
+                    children: [
+                      const TextSpan(text: 'Points to redeem'),
+                      if (mode == 'full_points')
+                        const TextSpan(
+                          text: ' (Full Points)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF64748B),
+                          ),
+                        )
+                      else if (mode == 'full_cash')
+                        const TextSpan(
+                          text: ' (Full Cash)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1445,30 +1602,32 @@ class _RedemptionInstructionsPageState
                 'Max: $maxPointsUsable pts',
                 style: const TextStyle(
                   fontFamily: 'Poppins',
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
                   color: Color(0xFF64748B),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
+
+          // Points Input Box
           Container(
-            height: 48,
+            height: 52,
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(12),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: mode == 'full_points' ? const Color(0xFF10B981) : const Color(0xFF6155F5),
-                width: 1.5,
+                color: inputBorderColor,
+                width: inputBorderWidth,
               ),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.only(left: 14, right: 8),
             child: Row(
               children: [
                 Icon(
                   Icons.stars_rounded,
-                  color: mode == 'full_points' ? const Color(0xFF10B981) : const Color(0xFF6155F5),
+                  color: inputStarColor,
                   size: 20,
                 ),
                 const SizedBox(width: 10),
@@ -1482,7 +1641,7 @@ class _RedemptionInstructionsPageState
                       hintText: 'Type points to use (e.g. 50)',
                       hintStyle: TextStyle(
                         fontFamily: 'Poppins',
-                        fontSize: 13,
+                        fontSize: 14,
                         color: Color(0xFF94A3B8),
                       ),
                       border: InputBorder.none,
@@ -1490,14 +1649,19 @@ class _RedemptionInstructionsPageState
                     ),
                     style: TextStyle(
                       fontFamily: 'Poppins',
-                      fontSize: 15,
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: mode == 'full_points' ? const Color(0xFF047857) : const Color(0xFF0F172A),
+                      color: mode == 'full_points'
+                          ? const Color(0xFF065F46)
+                          : const Color(0xFF0F172A),
                     ),
                     onChanged: (val) {
                       final parsed = int.tryParse(val) ?? 0;
-                      final clamped = maxPointsUsable > 0 ? parsed.clamp(0, maxPointsUsable) : parsed;
+                      final clamped = maxPointsUsable > 0
+                          ? parsed.clamp(0, maxPointsUsable)
+                          : parsed;
                       setState(() {
+                        _userEditedPoints = true;
                         _overridePointsToUse = clamped;
                         if (clamped == 0) {
                           _overridePaymentMode = 'full_cash';
@@ -1512,11 +1676,25 @@ class _RedemptionInstructionsPageState
                     },
                   ),
                 ),
-                if (maxPointsUsable > 0)
+                if (mode == 'partial')
+                  const Padding(
+                    padding: EdgeInsets.only(right: 6),
+                    child: Text(
+                      'pts',
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF94A3B8),
+                      ),
+                    ),
+                  )
+                else if (maxPointsUsable > 0)
                   GestureDetector(
                     onTap: () {
                       FocusManager.instance.primaryFocus?.unfocus();
                       setState(() {
+                        _userEditedPoints = true;
                         final maxPts = maxPointsUsable;
                         _overridePointsToUse = maxPts;
                         _pointsInputController.text = maxPts.toString();
@@ -1530,10 +1708,10 @@ class _RedemptionInstructionsPageState
                       });
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF6155F5).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Text(
                         'Max',
@@ -1541,7 +1719,7 @@ class _RedemptionInstructionsPageState
                           fontFamily: 'Poppins',
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF6155F5),
+                          color: primaryIndigo,
                         ),
                       ),
                     ),
@@ -1549,124 +1727,274 @@ class _RedemptionInstructionsPageState
               ],
             ),
           ),
-
 
           const SizedBox(height: 14),
 
-          // Live Breakdown Pill
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: mode == 'full_points'
-                  ? const Color(0xFFF0FDF4)
-                  : (mode == 'partial' ? const Color(0xFFF8FAFF) : const Color(0xFFFFFBEB)),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: mode == 'full_points'
-                    ? const Color(0xFFBBF7D0)
-                    : (mode == 'partial' ? const Color(0xFFDBEAFE) : const Color(0xFFFDE68A)),
+          // Live Summary Card
+          if (mode == 'full_cash')
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF9E7),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFFDE68A)),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (mode == 'full_cash') ...[
-                  const Text(
-                    'Full Cash Payment',
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFDE68A).withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.payments_outlined,
+                      size: 16,
                       color: Color(0xFF92400E),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    cashDue > 0
-                        ? 'Pay ₹${_formatRupees(cashDue)} at counter • 0 pts deducted • Earn loyalty coins!'
-                        : '0 points used • Pay bill at counter • Earn loyalty coins!',
-                    style: const TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 11,
-                      color: Color(0xFFB45309),
-                    ),
-                  ),
-                ] else if (mode == 'full_points') ...[
-                  Row(
-                    children: [
-                      Text(
-                        'Use $pointsToUse pts',
-                        style: const TextStyle(
-                          fontFamily: 'Poppins',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF065F46),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Full Cash Payment',
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF78350F),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Text(
-                        '(100% Points)',
-                        style: TextStyle(
-                          fontFamily: 'Poppins',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF059669),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            _buildSummaryChip('0 points used'),
+                            _buildSummaryChip(
+                              cashDue > 0
+                                  ? 'Pay ₹${_formatRupees(cashDue)} at counter'
+                                  : 'Pay bill at counter',
+                            ),
+                            _buildSummaryChip('Earn loyalty coins!'),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    cashDue == 0
-                        ? '₹0 cash due at counter • 100% covered with points'
-                        : 'Using $pointsToUse pts (covers ₹${_formatRupees(savedRupees)}). Remaining ₹${_formatRupees(cashDue)} paid in cash.',
-                    style: const TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 11,
-                      color: Color(0xFF047857),
-                    ),
-                  ),
-                ] else ...[
-                  Row(
-                    children: [
-                      Text(
-                        'Use $pointsToUse pts',
-                        style: const TextStyle(
-                          fontFamily: 'Poppins',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF1E429F),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '(₹${_formatRupees(savedRupees)} saved)',
-                        style: const TextStyle(
-                          fontFamily: 'Poppins',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF059669),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    cashDue > 0
-                        ? 'Pay ₹${_formatRupees(cashDue)} cash at counter • Earn coins on cash portion!'
-                        : 'Covered with points • ₹0 cash due',
-                    style: const TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 11,
-                      color: Color(0xFF1E40AF),
+                      ],
                     ),
                   ),
                 ],
-              ],
+              ),
+            )
+          else if (mode == 'full_points')
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFA7F3D0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Use $pointsToUse pts',
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF064E3B),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          '100% Points',
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF059669),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: cashDue == 0
+                          ? 1.0
+                          : (billAmt > 0 ? (savedRupees / billAmt).clamp(0.0, 1.0) : 1.0),
+                      minHeight: 5,
+                      backgroundColor: const Color(0xFFD1FAE5),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        Color(0xFF10B981),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          hasKnownBill
+                              ? '₹${_formatRupees(cashDue)} cash due at counter'
+                              : 'Covers up to ₹${_formatRupees(savedRupees)}',
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF065F46),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          hasKnownBill
+                              ? (cashDue == 0
+                                  ? '100% covered with points'
+                                  : 'Covers ₹${_formatRupees(savedRupees)}')
+                              : 'Enter bill amount',
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF047857),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF4F7FF),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFDBEAFE)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Use $pointsToUse pts',
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '₹${_formatRupees(savedRupees)} saved',
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF15803D),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Color(0xFFE2E8F0),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          hasKnownBill
+                              ? (cashDue > 0 ? 'Pay at counter' : 'Covered with points')
+                              : 'Cash due at counter',
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          hasKnownBill
+                              ? '₹${_formatRupees(cashDue)} cash due'
+                              : 'Enter bill amount',
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF1E3A8A),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryChip(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontFamily: 'Poppins',
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          color: Color(0xFF92400E),
+        ),
       ),
     );
   }
@@ -1678,6 +2006,7 @@ class _RedemptionInstructionsPageState
     required VoidCallback onTap,
     bool isEnabled = true,
   }) {
+    const primaryIndigo = Color(0xFF5046E5);
     return GestureDetector(
       onTap: () {
         FocusManager.instance.primaryFocus?.unfocus();
@@ -1685,7 +2014,7 @@ class _RedemptionInstructionsPageState
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
         decoration: BoxDecoration(
           color: isSelected ? Colors.white : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
@@ -1693,7 +2022,7 @@ class _RedemptionInstructionsPageState
               ? [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 4,
+                    blurRadius: 6,
                     offset: const Offset(0, 2),
                   ),
                 ]
@@ -1706,19 +2035,19 @@ class _RedemptionInstructionsPageState
               icon,
               size: 14,
               color: isSelected
-                  ? const Color(0xFF6155F5)
+                  ? primaryIndigo
                   : (isEnabled ? const Color(0xFF64748B) : const Color(0xFFCBD5E1)),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 5),
             Flexible(
               child: Text(
                 label,
                 style: TextStyle(
                   fontFamily: 'Poppins',
                   fontSize: 12,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   color: isSelected
-                      ? const Color(0xFF6155F5)
+                      ? primaryIndigo
                       : (isEnabled ? const Color(0xFF475569) : const Color(0xFF94A3B8)),
                 ),
                 overflow: TextOverflow.ellipsis,
@@ -1730,46 +2059,74 @@ class _RedemptionInstructionsPageState
     );
   }
 
-
-
-  Widget _buildInstructionStep(String step, String instruction, IconData icon) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: kPrimaryColor.withValues(alpha: 0.1),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, size: 24, color: kPrimaryColor),
-        ),
-        const SizedBox(width: 20),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildInstructionStep(
+    String step,
+    String instruction,
+    IconData icon, {
+    bool showConnector = false,
+  }) {
+    const primaryIndigo = Color(0xFF5046E5);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Column(
             children: [
-              Text(
-                step,
-                style: kSmallerTitleB.copyWith(
-                  color: kPrimaryColor,
-                  fontSize: 16,
+              Container(
+                width: 34,
+                height: 34,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFEEF2FF),
+                  shape: BoxShape.circle,
                 ),
+                child: Icon(icon, size: 17, color: primaryIndigo),
               ),
-              const SizedBox(height: 6),
-              Text(
-                instruction,
-                style: kSmallerTitleM.copyWith(
-                  color: kSecondaryTextColor,
-                  fontSize: 14,
-                  height: 1.5,
+              if (showConnector)
+                Expanded(
+                  child: Center(
+                    child: Container(
+                      width: 1.5,
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      color: const Color(0xFFE2E8F0),
+                    ),
+                  ),
                 ),
-              ),
             ],
           ),
-        ),
-      ],
+          const SizedBox(width: 14),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: showConnector ? 18 : 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    step,
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.7,
+                      color: primaryIndigo,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    instruction,
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
+                      color: Color(0xFF334155),
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
