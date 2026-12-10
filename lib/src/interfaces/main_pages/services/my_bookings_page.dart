@@ -6,6 +6,7 @@ import '../../../data/providers/screen_size_provider.dart';
 import '../../../data/providers/services_provider.dart';
 import '../../components/confirmation_dialog.dart';
 import '../../components/loading_indicator.dart';
+import 'booking_redeem_page.dart';
 
 class MyBookingsPage extends ConsumerStatefulWidget {
   const MyBookingsPage({super.key});
@@ -432,34 +433,145 @@ class _MyBookingsPageState extends ConsumerState<MyBookingsPage> {
                               ),
                             ],
 
-                            // Cancel Button
-                            if (isCancelable) ...[
+                            // Points earned or Pay at Venue badge
+                            if (booking.pointsEarned > 0 ||
+                                booking.isPayAtVenue) ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  if (booking.isPayAtVenue)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        booking.paymentStatus.toUpperCase() ==
+                                                'PAID'
+                                            ? 'Paid at Venue'
+                                            : 'Pay at Venue',
+                                        style: const TextStyle(
+                                          fontFamily: 'Poppins',
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFFB45309),
+                                        ),
+                                      ),
+                                    ),
+                                  if (booking.pointsEarned > 0)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFE6F4EA),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        '+${booking.pointsEarned} pts earned',
+                                        style: const TextStyle(
+                                          fontFamily: 'Poppins',
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF07982C),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+
+                            // Redeem & Cancel Buttons
+                            if (booking.canRedeem || isCancelable) ...[
                               SizedBox(
                                 height: screenSize.responsivePadding(12),
                               ),
-                              SizedBox(
-                                width: double.infinity,
-                                height: 38,
-                                child: OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    side: const BorderSide(
-                                      color: Color(0xFFEF4444),
+                              Row(
+                                children: [
+                                  if (booking.canRedeem)
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 38,
+                                        child: ElevatedButton(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor:
+                                                const Color(0xFF6155F5),
+                                            foregroundColor: Colors.white,
+                                            elevation: 0,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                          ),
+                                          onPressed: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    BookingRedeemPage(
+                                                      bookingId: booking.id,
+                                                      bookingNumber:
+                                                          booking.bookingNumber,
+                                                      shopName:
+                                                          booking.partner?.name,
+                                                      fallbackAmount:
+                                                          booking.redeemAmount >
+                                                              0
+                                                          ? booking.redeemAmount
+                                                          : booking.totalAmount,
+                                                    ),
+                                              ),
+                                            );
+                                          },
+                                          child: const Text(
+                                            'Redeem',
+                                            style: TextStyle(
+                                              fontFamily: 'Poppins',
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
+                                  if (booking.canRedeem && isCancelable)
+                                    const SizedBox(width: 10),
+                                  if (isCancelable)
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 38,
+                                        child: OutlinedButton(
+                                          style: OutlinedButton.styleFrom(
+                                            side: const BorderSide(
+                                              color: Color(0xFFEF4444),
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                          ),
+                                          onPressed: () =>
+                                              _handleCancel(booking.id),
+                                          child: const Text(
+                                            'Cancel Booking',
+                                            style: TextStyle(
+                                              fontFamily: 'Poppins',
+                                              color: Color(0xFFEF4444),
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  onPressed: () => _handleCancel(booking.id),
-                                  child: Text(
-                                    'Cancel Booking',
-                                    style: TextStyle(
-                                      fontFamily: 'Poppins',
-                                      color: const Color(0xFFEF4444),
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
+                                ],
                               ),
                             ],
                           ],

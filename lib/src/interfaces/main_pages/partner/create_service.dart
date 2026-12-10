@@ -128,6 +128,7 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
 
   // Status
   bool _isActive = true;
+  bool _advancePaymentRequired = false;
   bool _isSubmitting = false;
   String? _selectedCategoryId;
 
@@ -218,6 +219,7 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
     if (_spaceLabelController.text.trim() != (s.spaceLabel)) return true;
     if (_bookingType != s.bookingType) return true;
     if (_durationMode != s.durationMode) return true;
+    if (_advancePaymentRequired != s.advancePaymentRequired) return true;
     if (_gstPercent != s.gstPercent) return true;
 
     // Variants
@@ -334,6 +336,7 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
 
     // Active
     _isActive = s?.isActive ?? true;
+    _advancePaymentRequired = s?.advancePaymentRequired ?? false;
 
     // Available days (simple)
     if (s != null && s.availableDays.isNotEmpty) {
@@ -647,6 +650,7 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
         if (_hasOffer && offerVal != null) 'offerValue': offerVal,
         'bookingType': _bookingType,
         'durationMode': _durationMode,
+        'advancePaymentRequired': _advancePaymentRequired,
         'gstPercent': _gstPercent,
         'durationMinutes': duration,
         'bufferMinutes': buffer,
@@ -1407,6 +1411,45 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
               ),
               const SizedBox(height: 16),
               _buildDurationModeSelector(),
+              const SizedBox(height: 16),
+              _sectionCard(
+                child: Row(
+                  children: [
+                    const Icon(Icons.payments_outlined,
+                        size: 18, color: kPrimaryColor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Advance Payment Required',
+                            style: kSmallTitleM.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _advancePaymentRequired
+                                ? 'Customers must pay online while booking to confirm this service'
+                                : 'Customers can pay online while booking or pay at the shop after service',
+                            style: kSmallTitleL.copyWith(
+                              fontSize: 11,
+                              color: const Color(0xFF6B7280),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    CupertinoSwitch(
+                      value: _advancePaymentRequired,
+                      activeTrackColor: kPrimaryColor,
+                      onChanged: (v) =>
+                          setState(() => _advancePaymentRequired = v),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 24),
 
               // ── Custom Hours ─────────────────────────────────────────────

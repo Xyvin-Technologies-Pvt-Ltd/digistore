@@ -213,6 +213,9 @@ class ServiceModel {
   /// Per-day custom schedule used when hasCustomHours + daily mode.
   final List<Map<String, dynamic>> dailyCustomSlots;
 
+  /// When true, customers must pay online while booking (cannot pay at venue).
+  final bool advancePaymentRequired;
+
   const ServiceModel({
     this.id,
     this.partnerId,
@@ -263,6 +266,7 @@ class ServiceModel {
     this.hasVariants = false,
     this.variants = const [],
     this.dailyCustomSlots = const [],
+    this.advancePaymentRequired = false,
   });
 
   /// Best display price (ex-GST): effectivePrice → offerPrice → originalPrice.
@@ -572,6 +576,7 @@ class ServiceModel {
       hasVariants: hasVars,
       variants: variantsList,
       dailyCustomSlots: dailySlotsList,
+      advancePaymentRequired: json['advancePaymentRequired'] == true,
     );
   }
 
@@ -614,6 +619,7 @@ class ServiceModel {
       'hasVariants': hasVariants,
       'variants': variants,
       'dailyCustomSlots': dailyCustomSlots,
+      'advancePaymentRequired': advancePaymentRequired,
     };
   }
 }
@@ -884,9 +890,18 @@ class BookingModel {
   final double taxes;
   final String status;
   final String paymentStatus;
+  final String paymentMethod;
+  final bool canRedeem;
+  final double redeemAmount;
+  final String? redemptionId;
+  final int pointsEarned;
   final CustomerDetailsModel? customer;
   final String? notes;
   final DateTime? createdAt;
+
+  bool get isPayAtVenue =>
+      paymentMethod.toLowerCase() == 'pay_at_venue' ||
+      paymentStatus.toUpperCase() == 'PAY_AT_VENUE';
 
   const BookingModel({
     required this.id,
@@ -908,6 +923,11 @@ class BookingModel {
     this.taxes = 0.0,
     this.status = 'PENDING',
     this.paymentStatus = 'PAY_AT_STORE',
+    this.paymentMethod = 'online',
+    this.canRedeem = false,
+    this.redeemAmount = 0.0,
+    this.redemptionId,
+    this.pointsEarned = 0,
     this.customer,
     this.notes,
     this.createdAt,
@@ -1054,6 +1074,13 @@ class BookingModel {
       status: (json['status']?.toString() ?? 'PENDING').toUpperCase(),
       paymentStatus: (json['paymentStatus']?.toString() ?? 'PAY_AT_VENUE')
           .toUpperCase(),
+      paymentMethod: (json['paymentMethod'] ?? 'online').toString(),
+      canRedeem: json['canRedeem'] == true,
+      redeemAmount: parseDouble(
+        json['redeemAmount'] ?? json['totalAmount'] ?? json['amount'] ?? 0,
+      ),
+      redemptionId: json['redemptionId']?.toString(),
+      pointsEarned: parseInt(json['pointsEarned'], 0),
       customer: customerObj,
       notes: notes,
       createdAt: json['createdAt'] != null

@@ -535,6 +535,7 @@ class BookingService {
     String? startTime,
     String? notes,
     String? voucherCode,
+    String paymentMethod = 'online',
     Map<String, dynamic>? bookingData,
   }) async {
     final payload =
@@ -549,8 +550,7 @@ class BookingService {
           'date': bookingDate,
           'startTime': startTime,
           'timeSlot': startTime,
-          // Backend requires online payment for paid slots.
-          'paymentMethod': 'online',
+          'paymentMethod': paymentMethod,
           if (notes != null && notes.isNotEmpty) 'notes': notes,
           if (voucherCode != null && voucherCode.trim().isNotEmpty)
             'voucherCode': voucherCode.trim(),
@@ -675,6 +675,99 @@ class BookingService {
     }
     return ApiResponse.error(res.message ?? 'Failed to cancel booking');
   }
+
+  /// GET /bookings/:bookingId/redeem-preview — load service amount & points preview.
+  static Future<ApiResponse<BookingRedeemPreview>> getRedeemPreview({
+    required ApiProvider api,
+    required String bookingId,
+  }) async {
+    final res = await api.get(
+      '/bookings/$bookingId/redeem-preview',
+      requireAuth: true,
+    );
+    if (res.success && res.data != null) {
+      final data = res.data!['data'] ?? res.data!;
+      if (data is Map) {
+        return ApiResponse.success(
+          BookingRedeemPreview.fromJson(Map<String, dynamic>.from(data)),
+        );
+      }
+    }
+    return ApiResponse.error(
+      res.message ?? 'Could not load booking redemption preview',
+    );
+  }
+
+  /// POST /bookings/:bookingId/redeem — confirm & send OTP to merchant.
+  static Future<ApiResponse<BookingRedeemInitiateResult>> initiateBookingRedeem({
+    required ApiProvider api,
+    required String bookingId,
+    int pointsToUse = 0,
+    String? voucherCode,
+    double? saleAmount,
+  }) async {
+    final code = voucherCode?.trim();
+    final payload = <String, dynamic>{
+      'pointsToUse': pointsToUse,
+      'voucherCode': (code != null && code.isNotEmpty) ? code : null,
+      'saleAmount': ?saleAmount,
+    };
+    final res = await api.post(
+      '/bookings/$bookingId/redeem',
+      payload,
+      requireAuth: true,
+    );
+    if (res.success && res.data != null) {
+      final data = res.data!['data'] ?? res.data!;
+      if (data is Map) {
+        return ApiResponse.success(
+          BookingRedeemInitiateResult.fromJson(
+            Map<String, dynamic>.from(data),
+            message: res.data!['message']?.toString() ?? res.message,
+          ),
+        );
+      }
+    }
+    return ApiResponse.error(
+      res.message ?? 'Failed to send OTP to merchant',
+    );
+  }
+
+  /// POST /bookings/:bookingId/redeem/verify — verify OTP & credit reward points.
+  static Future<ApiResponse<Map<String, dynamic>>> verifyBookingRedeem({
+    required ApiProvider api,
+    required String bookingId,
+    required String otp,
+    String? redemptionId,
+    int pointsToUse = 0,
+    String? voucherCode,
+    double? saleAmount,
+  }) async {
+    final code = voucherCode?.trim();
+    final payload = <String, dynamic>{
+      'otp': otp,
+      if (redemptionId != null && redemptionId.isNotEmpty)
+        'redemptionId': redemptionId,
+      'pointsToUse': pointsToUse,
+      'voucherCode': (code != null && code.isNotEmpty) ? code : null,
+      'saleAmount': ?saleAmount,
+    };
+    final res = await api.post(
+      '/bookings/$bookingId/redeem/verify',
+      payload,
+      requireAuth: true,
+    );
+    if (res.success && res.data != null) {
+      final data = res.data!['data'] ?? res.data!;
+      if (data is Map) {
+        return ApiResponse.success(Map<String, dynamic>.from(data));
+      }
+      return ApiResponse.success(Map<String, dynamic>.from(res.data!));
+    }
+    return ApiResponse.error(
+      res.message ?? 'OTP verification failed',
+    );
+  }
 }
 
 class CreateBookingResult {
@@ -688,8 +781,9 @@ class CreateBookingResult {
     this.spinUnlocked,
   });
 
-  /// Free bookings are confirmed immediately (no Razorpay).
+  /// Free or pay-at-venue bookings are confirmed immediately (no Razorpay).
   bool get requiresPayment =>
+      !booking.isPayAtVenue &&
       booking.totalAmount > 0 &&
       (razorpayOrder?.isValid == true ||
           booking.paymentStatus.toUpperCase() == 'PENDING');
@@ -700,4 +794,134 @@ class BookingVerifyResult {
   final SpinUnlock? spinUnlocked;
 
   const BookingVerifyResult({required this.booking, this.spinUnlocked});
+}
+
+class BookingRedeemServiceItem {
+  final String serviceId;
+  final String name;
+  final int quantity;
+  final double totalPrice;
+
+  const BookingRedeemServiceItem({
+    required this.serviceId,
+    required this.name,
+    required this.quantity,
+    required this.totalPrice,
+  });
+
+  factory BookingRedeemServiceItem.fromJson(Map<String, dynamic> json) {
+    return BookingRedeemServiceItem(
+      serviceId: (json['serviceId'] ?? json['_id'] ?? '').toString(),
+      name: (json['name'] ?? 'Service').toString(),
+      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+      totalPrice: (json['totalPrice'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
+class BookingRedeemPreview {
+  final String bookingId;
+  final String bookingNumber;
+  final String shopId;
+  final String shopName;
+  final bool canRedeem;
+  final double serviceAmount;
+  final double amount;
+  final List<BookingRedeemServiceItem> services;
+  final String paymentMethod;
+  final String paymentStatus;
+  final String status;
+  final int userPointsBalance;
+  final double pointsToRupeeRate;
+  final int maxPointsUsable;
+
+  const BookingRedeemPreview({
+    required this.bookingId,
+    required this.bookingNumber,
+    required this.shopId,
+    required this.shopName,
+    required this.canRedeem,
+    required this.serviceAmount,
+    required this.amount,
+    required this.services,
+    required this.paymentMethod,
+    required this.paymentStatus,
+    required this.status,
+    required this.userPointsBalance,
+    required this.pointsToRupeeRate,
+    required this.maxPointsUsable,
+  });
+
+  factory BookingRedeemPreview.fromJson(Map<String, dynamic> json) {
+    final rawServices = json['services'] is List ? json['services'] as List : [];
+    return BookingRedeemPreview(
+      bookingId: (json['bookingId'] ?? json['_id'] ?? '').toString(),
+      bookingNumber: (json['bookingNumber'] ?? '').toString(),
+      shopId: (json['shopId'] ?? '').toString(),
+      shopName: (json['shopName'] ?? 'Partner Store').toString(),
+      canRedeem: json['canRedeem'] == true,
+      serviceAmount:
+          (json['serviceAmount'] ?? json['amount'] as num?)?.toDouble() ?? 0.0,
+      amount:
+          (json['amount'] ?? json['serviceAmount'] as num?)?.toDouble() ?? 0.0,
+      services: rawServices
+          .whereType<Map>()
+          .map(
+            (e) => BookingRedeemServiceItem.fromJson(
+              Map<String, dynamic>.from(e),
+            ),
+          )
+          .toList(),
+      paymentMethod: (json['paymentMethod'] ?? 'pay_at_venue').toString(),
+      paymentStatus: (json['paymentStatus'] ?? 'pay_at_venue').toString(),
+      status: (json['status'] ?? 'confirmed').toString(),
+      userPointsBalance: (json['userPointsBalance'] as num?)?.toInt() ?? 0,
+      pointsToRupeeRate:
+          (json['pointsToRupeeRate'] as num?)?.toDouble() ?? 0.1,
+      maxPointsUsable: (json['maxPointsUsable'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class BookingRedeemInitiateResult {
+  final String redemptionId;
+  final String bookingId;
+  final String bookingNumber;
+  final double amount;
+  final String shopId;
+  final String shopName;
+  final DateTime? expiresAt;
+  final String? voucherCode;
+  final String? message;
+
+  const BookingRedeemInitiateResult({
+    required this.redemptionId,
+    required this.bookingId,
+    required this.bookingNumber,
+    required this.amount,
+    required this.shopId,
+    required this.shopName,
+    this.expiresAt,
+    this.voucherCode,
+    this.message,
+  });
+
+  factory BookingRedeemInitiateResult.fromJson(
+    Map<String, dynamic> json, {
+    String? message,
+  }) {
+    return BookingRedeemInitiateResult(
+      redemptionId: (json['redemptionId'] ?? json['_id'] ?? '').toString(),
+      bookingId: (json['bookingId'] ?? '').toString(),
+      bookingNumber: (json['bookingNumber'] ?? '').toString(),
+      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      shopId: (json['shopId'] ?? '').toString(),
+      shopName: (json['shopName'] ?? 'Partner Store').toString(),
+      expiresAt: json['expiresAt'] != null
+          ? DateTime.tryParse(json['expiresAt'].toString())
+          : null,
+      voucherCode: json['voucherCode']?.toString(),
+      message: message,
+    );
+  }
 }

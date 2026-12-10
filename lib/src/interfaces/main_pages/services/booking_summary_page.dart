@@ -53,6 +53,16 @@ class _BookingSummaryPageState extends ConsumerState<BookingSummaryPage> {
   final _voucherController = TextEditingController();
   BookingEstimate? _estimate;
   String? _voucherError;
+  String _selectedPaymentMethod = 'online';
+
+  bool get _requiresAdvancePayment =>
+      widget.services.any((s) => s.advancePaymentRequired);
+
+  String get _effectivePaymentMethod {
+    if (_payableTotal <= 0) return 'pay_at_venue';
+    if (_requiresAdvancePayment) return 'online';
+    return _selectedPaymentMethod;
+  }
 
   int _qtyFor(ServiceModel s) {
     final id = s.id ?? '';
@@ -193,6 +203,7 @@ class _BookingSummaryPageState extends ConsumerState<BookingSummaryPage> {
       startTime: widget.selectedSlot.startTime,
       notes: widget.notes.isNotEmpty ? widget.notes : null,
       voucherCode: appliedCode,
+      paymentMethod: _effectivePaymentMethod,
     );
 
     if (!mounted) return;
@@ -626,7 +637,11 @@ class _BookingSummaryPageState extends ConsumerState<BookingSummaryPage> {
           const SizedBox(height: 10),
           _buildDetailRow(
             label: 'Payment Mode',
-            value: _payableTotal > 0 ? 'Pay Online' : 'Free',
+            value: _payableTotal <= 0
+                ? 'Free'
+                : (_effectivePaymentMethod == 'pay_at_venue'
+                      ? 'Pay at Venue'
+                      : 'Pay Online'),
           ),
 
           Padding(
@@ -841,11 +856,14 @@ class _BookingSummaryPageState extends ConsumerState<BookingSummaryPage> {
 
   // Bottom Sticky CTA Bar
   Widget _buildBottomBar({required ScreenSizeData screenSize}) {
+    final showSelector = _payableTotal > 0;
+    final advanceOnly = _requiresAdvancePayment;
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(
         screenSize.responsivePadding(16),
-        screenSize.responsivePadding(10),
+        screenSize.responsivePadding(12),
         screenSize.responsivePadding(16),
         screenSize.responsivePadding(16),
       ),
@@ -861,36 +879,161 @@ class _BookingSummaryPageState extends ConsumerState<BookingSummaryPage> {
       ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: 54,
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: _isSubmitting ? null : _handleConfirmBooking,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF6155F5),
-              disabledBackgroundColor: const Color(
-                0xFF6155F5,
-              ).withValues(alpha: 0.7),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: _isSubmitting
-                ? const LoadingAnimation(size: 24, loadingColor: Colors.white)
-                : Text(
-                    _payableTotal > 0
-                        ? 'Pay ₹${_money(_payableTotal)}'
-                        : 'Confirm Booking',
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (showSelector) ...[
+              if (!advanceOnly)
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildCompactPaymentChip(
+                        value: 'online',
+                        label: 'Pay Now (Online)',
+                        icon: Icons.account_balance_wallet_outlined,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildCompactPaymentChip(
+                        value: 'pay_at_venue',
+                        label: 'Pay at Venue',
+                        icon: Icons.storefront_outlined,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF6155F5).withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: const Color(0xFF6155F5).withValues(alpha: 0.25),
                     ),
                   ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 16,
+                        color: Color(0xFF6155F5),
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Advance online payment is required for this service.',
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF374151),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 10),
+            ],
+            SizedBox(
+              height: 54,
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _isSubmitting ? null : _handleConfirmBooking,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF6155F5),
+                  disabledBackgroundColor: const Color(
+                    0xFF6155F5,
+                  ).withValues(alpha: 0.7),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: _isSubmitting
+                    ? const LoadingAnimation(
+                        size: 24,
+                        loadingColor: Colors.white,
+                      )
+                    : Text(
+                        _payableTotal <= 0
+                            ? 'Confirm Booking'
+                            : (_effectivePaymentMethod == 'pay_at_venue'
+                                  ? 'Confirm Booking (Pay at Venue)'
+                                  : 'Pay ₹${_money(_payableTotal)}'),
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactPaymentChip({
+    required String value,
+    required String label,
+    required IconData icon,
+  }) {
+    final selected = _effectivePaymentMethod == value;
+    return InkWell(
+      onTap: () => setState(() => _selectedPaymentMethod = value),
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? const Color(0xFF6155F5).withValues(alpha: 0.08)
+              : const Color(0xFFF9FAFB),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected
+                ? const Color(0xFF6155F5)
+                : const Color(0xFFE5E7EB),
+            width: selected ? 1.5 : 1,
           ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: selected
+                  ? const Color(0xFF6155F5)
+                  : const Color(0xFF6B7280),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected
+                      ? const Color(0xFF6155F5)
+                      : const Color(0xFF374151),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
