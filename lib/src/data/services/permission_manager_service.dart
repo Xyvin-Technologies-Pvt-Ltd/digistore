@@ -31,6 +31,17 @@ class PermissionManagerService {
     return status.isGranted;
   }
 
+  /// Whether camera permission is permanently denied or restricted by OS policy.
+  Future<bool> isCameraPermanentlyDenied() async {
+    return await Permission.camera.isPermanentlyDenied ||
+        await Permission.camera.isRestricted;
+  }
+
+  /// Opens the OS app settings page so the user can grant permissions manually.
+  Future<bool> openSettings() async {
+    return await openAppSettings();
+  }
+
   /// Generic permission check
   Future<bool> checkPermission(Permission permission) async {
     return await permission.isGranted;

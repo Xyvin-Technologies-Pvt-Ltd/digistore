@@ -9,14 +9,71 @@ final shopRedemptionRepositoryProvider = Provider<ShopRedemptionRepository>((
   return ShopRedemptionRepository(ref.watch(publicApiProvider));
 });
 
-/// Handles shop-level redemption endpoints under `/api/mobile/shops`:
-/// - OTP initiate & verify
-/// - Bill upload redemption (multipart)
-/// - QR code generate & partner scan
+/// Handles shop-level and merchant static counter QR redemption endpoints
+/// under `/api/loyalty/mobile`:
+/// - OTP initiate & verify (`/shops/...`)
+/// - Bill upload redemption (`/shops/:id/redeem-with-bill`)
+/// - Dynamic QR generate & partner scan (`/shops/...`)
+/// - Static counter QR preview & customer scan-to-redeem (`scan-static-qr`, `/offers/:id/redeem-static-qr`)
 class ShopRedemptionRepository {
   final ApiProvider _api;
 
   ShopRedemptionRepository(this._api);
+
+  /// POST /shops/scan-static-qr/preview — validates merchant static QR and returns store + active offers.
+  Future<ApiResponse<Map<String, dynamic>>> previewStaticQr({
+    required String qrData,
+  }) {
+    return _api.post(
+      '/shops/scan-static-qr/preview',
+      {'qrData': qrData},
+      requireAuth: true,
+    );
+  }
+
+  /// POST /offers/:offerId/redeem-static-qr — customer redeems a specific offer by scanning merchant static QR.
+  Future<ApiResponse<Map<String, dynamic>>> redeemOfferByStaticQr({
+    required String offerId,
+    required String qrData,
+    required double saleAmount,
+    int? pointsToUse,
+    String? voucherCode,
+  }) {
+    final payload = <String, dynamic>{
+      'qrData': qrData,
+      'saleAmount': saleAmount,
+      'pointsToUse': ?pointsToUse,
+      if (voucherCode != null && voucherCode.trim().isNotEmpty)
+        'voucherCode': voucherCode.trim(),
+    };
+    return _api.post(
+      '/offers/$offerId/redeem-static-qr',
+      payload,
+      requireAuth: true,
+    );
+  }
+
+  /// POST /shops/:shopId/redeem-static-qr or /shops/scan-static-qr/redeem
+  /// — customer completes general shop redemption by scanning merchant static QR.
+  Future<ApiResponse<Map<String, dynamic>>> redeemShopByStaticQr({
+    String? shopId,
+    required String qrData,
+    required double saleAmount,
+    int? pointsToUse,
+    String? voucherCode,
+  }) {
+    final payload = <String, dynamic>{
+      'qrData': qrData,
+      'saleAmount': saleAmount,
+      'pointsToUse': ?pointsToUse,
+      if (voucherCode != null && voucherCode.trim().isNotEmpty)
+        'voucherCode': voucherCode.trim(),
+    };
+    final endpoint = (shopId != null && shopId.trim().isNotEmpty)
+        ? '/shops/${shopId.trim()}/redeem-static-qr'
+        : '/shops/scan-static-qr/redeem';
+    return _api.post(endpoint, payload, requireAuth: true);
+  }
 
   /// POST /shops/:shopId/redeem — sends OTP to partner.
   Future<ApiResponse<Map<String, dynamic>>> initiateOtp({

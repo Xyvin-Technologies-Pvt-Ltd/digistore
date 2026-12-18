@@ -304,6 +304,13 @@ class _PartnerProfilePageState extends ConsumerState<PartnerProfilePage>
               ),
               if (showNotifCard) const SizedBox(height: 16),
               PartnerMenuItem(
+                title: 'Store Counter QR',
+                icon: _menuIcon(Icons.qr_code_2_rounded),
+                screenSize: screenSize,
+                onTap: () => Navigator.pushNamed(context, 'partnerStaticQr'),
+              ),
+              _settingsGap(),
+              PartnerMenuItem(
                 title: 'Account',
                 icon: _menuIcon(Icons.person_outline_rounded),
                 screenSize: screenSize,

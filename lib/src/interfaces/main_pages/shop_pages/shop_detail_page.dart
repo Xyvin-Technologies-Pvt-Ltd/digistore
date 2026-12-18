@@ -163,33 +163,83 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                     ? MediaQuery.of(context).padding.bottom + 8
                     : 16,
               ),
-              child: PrimaryButton(
-                text: 'Redeem',
-                onPressed: () {
-                  if (GlobalVariables.isGuest) {
-                    GuestLoginDialog.show(
-                      context,
-                      title: 'Login Required',
-                      subtitle:
-                          'Please login or register to redeem at this shop.',
-                    );
-                    return;
-                  }
-                  final coverImage =
-                      currentShop?.businessInfo?.coverImage ??
-                      currentShop?.businessInfo?.businessLogo;
-                  Navigator.of(context).pushNamed(
-                    'redemptionInstructions',
-                    arguments: {
-                      'isShopRedemption': true,
-                      'shopId': shopId,
-                      'id': shopId,
-                      'title': currentShopName,
-                      'shopName': currentShopName,
-                      'imageUrl': ?coverImage,
-                    },
-                  );
-                },
+              child: Row(
+                children: [
+                  SizedBox(
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        if (GlobalVariables.isGuest) {
+                          GuestLoginDialog.show(
+                            context,
+                            title: 'Login Required',
+                            subtitle:
+                                'Please login or register to scan & redeem at this shop.',
+                          );
+                          return;
+                        }
+                        Navigator.of(context).pushNamed(
+                          'customerStaticQrScanner',
+                          arguments: {
+                            'shopId': shopId,
+                            'shopName': currentShopName,
+                          },
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: kPrimaryColor,
+                        side: const BorderSide(
+                          color: kPrimaryColor,
+                          width: 1.5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
+                      icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
+                      label: const Text(
+                        'Scan QR',
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: PrimaryButton(
+                      text: 'Redeem',
+                      onPressed: () {
+                        if (GlobalVariables.isGuest) {
+                          GuestLoginDialog.show(
+                            context,
+                            title: 'Login Required',
+                            subtitle:
+                                'Please login or register to redeem at this shop.',
+                          );
+                          return;
+                        }
+                        final coverImage =
+                            currentShop?.businessInfo?.coverImage ??
+                            currentShop?.businessInfo?.businessLogo;
+                        Navigator.of(context).pushNamed(
+                          'redemptionInstructions',
+                          arguments: {
+                            'isShopRedemption': true,
+                            'shopId': shopId,
+                            'id': shopId,
+                            'title': currentShopName,
+                            'shopName': currentShopName,
+                            'imageUrl': ?coverImage,
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
             )
           : null,
@@ -551,8 +601,10 @@ class _ShopDetailPageState extends ConsumerState<ShopDetailPage> {
                                             ? product.images!.first
                                             : null,
                                         description: product.description,
-                                        price:
-                                            '₹${product.price?.toStringAsFixed(2) ?? "0.0"}',
+                                        price: (product.price != null &&
+                                                product.price! > 0)
+                                            ? '₹${product.price!.toStringAsFixed(2)}'
+                                            : null,
                                         tags: product.tags,
                                         rawProduct: product,
                                         hideShopInfo: true,
@@ -1247,8 +1299,10 @@ class _PaginatedProductsSheetContentState
                                     ? product.images!.first
                                     : null,
                                 description: product.description,
-                                price:
-                                    '₹${product.price?.toStringAsFixed(2) ?? "0.0"}',
+                                price: (product.price != null &&
+                                        product.price! > 0)
+                                    ? '₹${product.price!.toStringAsFixed(2)}'
+                                    : null,
                                 tags: product.tags,
                                 rawProduct: product,
                                 hideShopInfo: true,

@@ -6,11 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:setgo/src/data/models/business_details.dart';
 import 'package:setgo/src/data/models/business_info.dart';
+import 'package:setgo/src/data/models/product_model.dart';
 import 'package:setgo/src/data/models/shop_model.dart';
 import 'package:setgo/src/data/providers/api_provider.dart';
 import 'package:setgo/src/data/providers/screen_size_provider.dart';
 import 'package:setgo/src/data/services/secure_storage_service.dart';
 import 'package:setgo/src/data/services/shop_redemption_repository.dart';
+import 'package:setgo/src/interfaces/components/shops/product_card.dart';
 import 'package:setgo/src/interfaces/main_pages/offer_pages/offer_detail_page.dart';
 import 'package:setgo/src/interfaces/main_pages/offer_pages/redemption_instructions_page.dart';
 import 'package:setgo/src/interfaces/main_pages/shop_pages/shop_detail_page.dart';
@@ -449,6 +451,66 @@ void main() {
       expect(pushedRoutes, hasLength(1));
       expect(pushedRoutes.single.$2?['isShopRedemption'], isTrue);
       expect(pushedRoutes.single.$2?['shopId'], 'shop_42');
+    },
+  );
+
+  testWidgets(
+    'ProductCard hides price when product price is 0',
+    (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const zeroProduct = ProductModel(
+        id: 'p_zero',
+        title: 'Custom Quote Item',
+        price: 0,
+      );
+      const pricedProduct = ProductModel(
+        id: 'p_priced',
+        title: 'Coffee Beans',
+        price: 299,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: ScreenSizeScope(
+              child: Scaffold(
+                body: ListView(
+                  children: const [
+                    ProductCard(
+                      index: 0,
+                      name: 'Custom Quote Item',
+                      price: '₹0.00',
+                      rawProduct: zeroProduct,
+                      hideShopInfo: true,
+                    ),
+                    ProductCard(
+                      index: 1,
+                      name: 'Coffee Beans',
+                      price: '₹299.00',
+                      rawProduct: pricedProduct,
+                      hideShopInfo: true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Custom Quote Item'), findsOneWidget);
+      expect(find.text('₹0'), findsNothing);
+      expect(find.text('₹0.00'), findsNothing);
+      expect(find.text('Coffee Beans'), findsOneWidget);
+      expect(find.text('₹299'), findsOneWidget);
     },
   );
 }

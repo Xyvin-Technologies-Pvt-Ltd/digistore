@@ -33,11 +33,20 @@ class ProductCard extends ConsumerWidget {
     this.hideShopInfo = false,
   });
 
-  bool get _hasPrice {
-    if (price == null || price!.isEmpty) return false;
-    if (price == '₹ 0.0' || price == '₹ 0' || price == '₹ null') return false;
-    return true;
+  bool _isZeroOrEmptyPrice(String? value) {
+    final raw = value?.trim();
+    if (raw == null || raw.isEmpty) return true;
+    if (raw == '₹ null') return true;
+    final matches = RegExp(r'\d+(?:\.\d+)?').allMatches(raw);
+    if (matches.isEmpty) return false;
+    final allZero = matches.every((m) {
+      final parsed = double.tryParse(m.group(0)!);
+      return parsed != null && parsed <= 0;
+    });
+    return allZero;
   }
+
+  bool get _hasPrice => !_isZeroOrEmptyPrice(price);
 
   String get _formattedPrice {
     String priceStr = price ?? '';
@@ -57,13 +66,17 @@ class ProductCard extends ConsumerWidget {
   Widget _buildPriceLabel() {
     final product = rawProduct;
     if (product != null) {
-      if (product.hasOffer && product.offerRangeText != null) {
+      if (product.hasOffer &&
+          product.offerRangeText != null &&
+          !_isZeroOrEmptyPrice(product.offerRangeText)) {
         return FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: OfferPriceRow(
             offerPrice: product.offerRangeText!,
-            originalPrice: product.priceRangeText,
+            originalPrice: _isZeroOrEmptyPrice(product.priceRangeText)
+                ? ''
+                : product.priceRangeText,
             gap: 6,
             offerFontSize: 13,
             originalFontSize: 11,
@@ -71,7 +84,7 @@ class ProductCard extends ConsumerWidget {
         );
       }
       final regularPrice = product.priceRangeText;
-      if (regularPrice.isNotEmpty && regularPrice != '₹0') {
+      if (!_isZeroOrEmptyPrice(regularPrice)) {
         return Text(
           regularPrice,
           style: kSmallerTitleM.copyWith(

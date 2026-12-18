@@ -14,6 +14,7 @@ import '../../../data/providers/notifications_provider.dart';
 import '../../main_pages/history.dart';
 import '../../../data/providers/home_provider.dart';
 import '../../../data/models/home_data_model.dart';
+import '../guest_login_dialog.dart';
 
 enum HomeAppBarVariant { standard, hero }
 
@@ -159,6 +160,36 @@ class HomeAppBar extends ConsumerWidget {
           ),
         ),
         if (!GlobalVariables.isPartner) ...[
+          InteractiveFeedbackButton(
+            onPressed: () {
+              if (GlobalVariables.isGuest) {
+                GuestLoginDialog.show(
+                  context,
+                  title: 'Login Required',
+                  subtitle:
+                      'Please login or register to scan store QR codes & earn loyalty points.',
+                );
+                return;
+              }
+              Navigator.pushNamed(context, 'customerStaticQrScanner');
+            },
+            scaleFactor: 1.08,
+            child: Container(
+              width: screenSize.responsivePadding(40),
+              height: screenSize.responsivePadding(40),
+              decoration: BoxDecoration(
+                color: kWhite.withValues(alpha: 0.13),
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: const Icon(
+                Icons.qr_code_scanner_rounded,
+                color: kWhite,
+                size: 19,
+              ),
+            ),
+          ).fadeIn(delayMilliseconds: 130),
+          SizedBox(width: screenSize.responsivePadding(8)),
           InteractiveFeedbackButton(
             onPressed: () {
               Navigator.push(

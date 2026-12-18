@@ -5,15 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../../data/constants/color_constants.dart';
 import '../../../data/constants/style_constants.dart';
 import '../../../data/providers/bulk_redemption_provider.dart';
 import '../../../data/providers/offers_provider.dart';
 import '../../../data/providers/screen_size_provider.dart';
+import '../../../data/services/permission_manager_service.dart';
 import '../../../data/services/shop_redemption_repository.dart';
 import '../../../data/services/toast_service.dart';
+import '../../components/confirmation_dialog.dart';
 import '../../components/primary_button.dart';
 import '../../components/primary_text_field.dart';
 
@@ -27,13 +28,16 @@ class PartnerQrScannerPage extends ConsumerStatefulWidget {
       _PartnerQrScannerPageState();
 }
 
-class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage> {
+class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage>
+    with WidgetsBindingObserver {
   MobileScannerController? _controller;
 
   bool _isProcessing = false;
   bool _torchOn = false;
   bool _permissionReady = false;
   bool _starting = true;
+  bool _isCameraPermissionError = false;
+  bool _openedAppSettings = false;
   String? _fatalError;
 
   String? get _expectedOfferId =>
@@ -42,13 +46,57 @@ class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _openedAppSettings) {
+      _openedAppSettings = false;
+      if (!mounted) return;
+      _retryBootstrap();
+    }
+  }
+
+  void _retryBootstrap() {
+    setState(() {
+      _fatalError = null;
+      _isCameraPermissionError = false;
+      _starting = true;
+      _permissionReady = false;
+    });
+    _controller?.dispose();
+    _controller = null;
+    _bootstrap();
+  }
+
+  Future<void> _showCameraPermissionDialog(
+    PermissionManagerService permissionManager,
+    bool isPermanentlyDenied,
+  ) async {
+    await showConfirmationDialog(
+      context: context,
+      title: 'Camera Permission Required',
+      message: isPermanentlyDenied
+          ? 'Camera access is disabled for Setgo. Please enable Camera permission in app settings to scan customer QR codes.'
+          : 'Camera permission is required to scan customer QR codes. Open app settings to allow camera access.',
+      confirmText: 'Open Settings',
+      cancelText: 'Not Now',
+      icon: Icons.videocam_off_rounded,
+      confirmColor: kPrimaryColor,
+      onConfirm: () async {
+        _openedAppSettings = true;
+        await permissionManager.openSettings();
+      },
+    );
   }
 
   Future<void> _bootstrap() async {
@@ -60,22 +108,29 @@ class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage> {
             defaultTargetPlatform == TargetPlatform.windows)) {
       setState(() {
         _starting = false;
+        _isCameraPermissionError = false;
         _fatalError =
             'QR scanning is only available on Android and iOS devices.';
       });
       return;
     }
 
-    final status = await Permission.camera.request();
+    final permissionManager = ref.read(permissionManagerServiceProvider);
+    final isGranted = await permissionManager.requestCameraPermission();
     if (!mounted) return;
 
-    if (!status.isGranted) {
+    if (!isGranted) {
+      final isPermanentlyDenied =
+          await permissionManager.isCameraPermanentlyDenied();
+      if (!mounted) return;
       setState(() {
         _starting = false;
-        _fatalError = status.isPermanentlyDenied
+        _isCameraPermissionError = true;
+        _fatalError = isPermanentlyDenied
             ? 'Camera permission is blocked. Enable it in system settings.'
             : 'Camera permission is required to scan customer QR codes.';
       });
+      await _showCameraPermissionDialog(permissionManager, isPermanentlyDenied);
       return;
     }
 
@@ -435,8 +490,17 @@ class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage> {
               style: kSmallTitleM.copyWith(color: Colors.white),
             ),
             const SizedBox(height: 24),
-            if (_fatalError?.contains('settings') == true)
-              PrimaryButton(text: 'Open Settings', onPressed: openAppSettings),
+            if (_isCameraPermissionError ||
+                _fatalError?.contains('settings') == true)
+              PrimaryButton(
+                text: 'Open Settings',
+                onPressed: () async {
+                  _openedAppSettings = true;
+                  await ref
+                      .read(permissionManagerServiceProvider)
+                      .openSettings();
+                },
+              ),
             const SizedBox(height: 12),
             PrimaryButton(
               text: 'Go Back',
@@ -445,16 +509,7 @@ class _PartnerQrScannerPageState extends ConsumerState<PartnerQrScannerPage> {
             ),
             const SizedBox(height: 12),
             TextButton(
-              onPressed: () {
-                setState(() {
-                  _fatalError = null;
-                  _starting = true;
-                  _permissionReady = false;
-                });
-                _controller?.dispose();
-                _controller = null;
-                _bootstrap();
-              },
+              onPressed: _retryBootstrap,
               child: Text(
                 'Retry',
                 style: kSmallTitleM.copyWith(color: Colors.white70),

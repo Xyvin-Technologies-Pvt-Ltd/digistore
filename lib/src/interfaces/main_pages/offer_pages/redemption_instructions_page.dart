@@ -1133,6 +1133,50 @@ class _RedemptionInstructionsPageState
                     ),
                   ),
                 ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    onPressed: (_isGeneratingQr || _isInitiatingOtp || _isSubmittingBill)
+                        ? null
+                        : () {
+                            Navigator.of(context).pushNamed(
+                              'customerStaticQrScanner',
+                              arguments: {
+                                if (_isShopRedemption && _shopId != null)
+                                  'shopId': _shopId
+                                else if (_offerId != null)
+                                  'offerId': _offerId,
+                                'shopName': widget.args?['shopName'] ??
+                                    widget.args?['title'],
+                                'offerTitle': widget.args?['title'],
+                                if (_optionalEnteredSaleAmount != null)
+                                  'saleAmount': _optionalEnteredSaleAmount,
+                                'pointsToUse': _effectivePointsToUse,
+                                if (_optionalVoucherCode != null)
+                                  'voucherCode': _optionalVoucherCode,
+                                'userPointsBalance': _getUserPointsBalance(),
+                              },
+                            );
+                          },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kPrimaryColor,
+                      side: const BorderSide(color: kPrimaryColor, width: 1.5),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
+                    label: Text(
+                      'Scan Store QR',
+                      style: kSmallTitleR.copyWith(
+                        color: kPrimaryColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
                 if (_isShopRedemption) ...[
                   const SizedBox(height: 12),
                   SizedBox(

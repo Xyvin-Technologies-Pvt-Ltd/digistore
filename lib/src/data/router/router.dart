@@ -22,9 +22,11 @@ import '../../interfaces/main_pages/support_pages/support_ticket_detail_page.dar
 import '../../interfaces/main_pages/home_pages/terms_privacy_page.dart';
 import '../../interfaces/main_pages/home_pages/about_app_page.dart';
 import '../../interfaces/main_pages/offer_pages/bulk_redemption_page.dart';
+import '../../interfaces/main_pages/offer_pages/customer_static_qr_scanner_page.dart';
 import '../../interfaces/main_pages/reward_pages/spin_win_page.dart';
 import '../../interfaces/main_pages/partner/partner_redemption_page.dart';
 import '../../interfaces/main_pages/partner/partner_qr_scanner_page.dart';
+import '../../interfaces/main_pages/partner/partner_static_qr_page.dart';
 import '../../interfaces/main_pages/partner/partner_redemption_success_page.dart';
 import '../../interfaces/main_pages/partner/partner_bulk_verify_page.dart';
 import '../../interfaces/main_pages/partner/partner_account_page.dart';
@@ -203,6 +205,19 @@ Route<dynamic> generateRoute(RouteSettings? settings) {
     case 'partnerQrScanner':
       final args = settings?.arguments as Map<String, dynamic>? ?? {};
       page = PartnerQrScannerPage(args: args);
+      transitionToUse = TransitionType.slideFromRight;
+      transitionDuration = const Duration(milliseconds: 300);
+      break;
+
+    case 'customerStaticQrScanner':
+      final args = settings?.arguments as Map<String, dynamic>? ?? {};
+      page = CustomerStaticQrScannerPage(args: args);
+      transitionToUse = TransitionType.slideFromBottom;
+      transitionDuration = const Duration(milliseconds: 300);
+      break;
+
+    case 'partnerStaticQr':
+      page = const PartnerStaticQrPage();
       transitionToUse = TransitionType.slideFromRight;
       transitionDuration = const Duration(milliseconds: 300);
       break;

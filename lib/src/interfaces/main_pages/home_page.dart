@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/constants/color_constants.dart';
+import '../../data/constants/style_constants.dart';
 import '../../data/providers/screen_size_provider.dart';
 import '../../data/services/connectivity_service.dart';
 import '../components/home/home_hero_section.dart';
@@ -26,6 +27,7 @@ import '../../data/providers/banners_provider.dart';
 
 import '../components/home/restaurant_banner_card.dart';
 import '../components/home/services_banner_card.dart';
+import '../components/guest_login_dialog.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -119,6 +121,29 @@ class _HomePageState extends ConsumerState<HomePage> {
       ),
       child: Scaffold(
         backgroundColor: kHomePageBg,
+        floatingActionButton: FloatingActionButton.extended(
+          heroTag: 'home_scan_redeem_fab',
+          backgroundColor: kPrimaryColor,
+          foregroundColor: kWhite,
+          elevation: 4,
+          onPressed: () {
+            if (GlobalVariables.isGuest) {
+              GuestLoginDialog.show(
+                context,
+                title: 'Login Required',
+                subtitle:
+                    'Please login or register to scan store QR codes & earn loyalty points.',
+              );
+              return;
+            }
+            Navigator.of(context).pushNamed('customerStaticQrScanner');
+          },
+          icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
+          label: Text(
+            'Scan & Redeem',
+            style: kSmallerTitleB.copyWith(color: kWhite, fontSize: 13),
+          ),
+        ),
         body: RefreshIndicator(
           color: kPrimaryColor,
           onRefresh: () async {

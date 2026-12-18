@@ -165,6 +165,27 @@ class PartnerHomeHeader extends ConsumerWidget {
                   const SizedBox(width: 8),
                   InteractiveFeedbackButton(
                     onPressed: () {
+                      Navigator.pushNamed(context, 'partnerStaticQr');
+                    },
+                    scaleFactor: 1.05,
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.125),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.qr_code_2_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  InteractiveFeedbackButton(
+                    onPressed: () {
                       Navigator.pushNamed(context, 'notifications');
                     },
                     scaleFactor: 1.05,
