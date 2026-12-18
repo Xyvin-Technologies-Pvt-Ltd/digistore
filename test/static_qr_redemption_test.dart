@@ -483,7 +483,7 @@ void main() {
       expect(pushed.last.$1, 'customerStaticQrScanner');
       expect((pushed.last.$2 as Map)['shopId'], 'shop_77');
 
-      // 3. OfferDetailPage "Scan QR" opens customerStaticQrScanner with offerId
+      // 3. OfferDetailPage does NOT duplicate Scan QR button (keeps Redeem at Shop)
       pushed.clear();
       await tester.pumpWidget(
         ProviderScope(
@@ -492,15 +492,9 @@ void main() {
             publicApiProvider.overrideWithValue(publicApi),
             apiProvider.overrideWithValue(publicApi),
           ],
-          child: MaterialApp(
-            key: const ValueKey('offer_app'),
-            onGenerateRoute: (settings) {
-              pushed.add((settings.name, settings.arguments));
-              return MaterialPageRoute(
-                builder: (_) => const Scaffold(body: Text('Offer Scanner Stub')),
-              );
-            },
-            home: const ScreenSizeScope(
+          child: const MaterialApp(
+            key: ValueKey('offer_app'),
+            home: ScreenSizeScope(
               child: OfferDetailPage(
                 args: {
                   'id': 'offer_88',
@@ -518,12 +512,8 @@ void main() {
       );
 
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Scan QR'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Offer Scanner Stub'), findsOneWidget);
-      expect(pushed.last.$1, 'customerStaticQrScanner');
-      expect((pushed.last.$2 as Map)['offerId'], 'offer_88');
+      expect(find.text('Scan QR'), findsNothing);
+      expect(find.text('Redeem at Shop'), findsOneWidget);
 
       // 4. RedemptionInstructionsPage shows Scan Store QR button
       await tester.pumpWidget(

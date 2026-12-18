@@ -1848,155 +1848,88 @@ class _OfferDetailPageState extends ConsumerState<OfferDetailPage> {
                   ? MediaQuery.of(context).padding.bottom + 8
                   : 16,
             ),
-            child: Row(
-              children: [
-                if (!isPartner) ...[
-                  SizedBox(
-                    height: 52,
-                    child: OutlinedButton.icon(
-                      onPressed: isRedeeming || isNavigatingToShop
-                          ? null
-                          : () {
-                              if (GlobalVariables.isGuest) {
-                                GuestLoginDialog.show(
-                                  context,
-                                  title: 'Login Required',
-                                  subtitle:
-                                      'Please login or register to scan store QR codes.',
-                                );
-                                return;
-                              }
-                              final offerId =
-                                  (widget.args['id'] ?? widget.args['_id'])
-                                      ?.toString();
-                              if (offerId == null || offerId.isEmpty) {
-                                ToastService().showToast(
-                                  context,
-                                  'Invalid offer details.',
-                                  type: ToastType.error,
-                                );
-                                return;
-                              }
-                              Navigator.of(context).pushNamed(
-                                'customerStaticQrScanner',
-                                arguments: {
-                                  'offerId': offerId,
-                                  'offerTitle': title,
-                                  'offerPrice': offerPrice,
-                                  'originalPrice': originalPrice,
-                                  'shopName': effectiveShopName,
-                                },
-                              );
-                            },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF6155F5),
-                        side: const BorderSide(
-                          color: Color(0xFF6155F5),
-                          width: 1.5,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                      ),
-                      icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
-                      label: const Text(
-                        'Scan QR',
-                        style: TextStyle(
-                          fontFamily: 'Poppins',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: ElevatedButton(
-                      onPressed: (isPartner && !isOfferActive) ||
-                              isRedeeming ||
-                              isNavigatingToShop
-                          ? null
-                          : () {
-                              if (GlobalVariables.isGuest) {
-                                GuestLoginDialog.show(
-                                  context,
-                                  title: 'Login Required',
-                                  subtitle:
-                                      'Please login or register to claim offers.',
-                                );
-                                return;
-                              }
+            child: SizedBox(
+              height: 52,
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: (isPartner && !isOfferActive) ||
+                        isRedeeming ||
+                        isNavigatingToShop
+                    ? null
+                    : () {
+                        if (GlobalVariables.isGuest) {
+                          GuestLoginDialog.show(
+                            context,
+                            title: 'Login Required',
+                            subtitle:
+                                'Please login or register to claim offers.',
+                          );
+                          return;
+                        }
 
-                              if (isPartner) {
-                                final offerDetails = {
-                                  ...widget.args,
-                                  'title': title,
-                                  'subtitle': subtitle,
-                                  'imageUrl': imageUrl,
-                                  'id': widget.args['id'] ?? widget.args['_id'],
-                                  'pointsCost': effectivePointsCost,
-                                  'offerPrice': offerPrice,
-                                  'originalPrice': originalPrice,
-                                };
-                                Navigator.of(context).pushNamed(
-                                  'partnerRedemption',
-                                  arguments: offerDetails,
-                                );
-                              } else if (fetchedShop != null) {
-                                Navigator.of(context).pushNamed(
-                                  'shopDetail',
-                                  arguments: fetchedShop,
-                                );
-                              } else if (partnerId.isNotEmpty) {
-                                _navigateToShop(partnerId);
-                              } else {
-                                ToastService().showToast(
-                                  context,
-                                  'No shop found for this offer.',
-                                  type: ToastType.error,
-                                );
-                              }
-                            },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF6155F5),
-                        disabledBackgroundColor: const Color(
-                          0xFF6155F5,
-                        ).withValues(alpha: 0.5),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: (isRedeeming || isNavigatingToShop)
-                          ? const SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  Colors.white,
-                                ),
-                              ),
-                            )
-                          : Text(
-                              isPartner
-                                  ? 'Initiate Redemption'
-                                  : 'Redeem at Shop',
-                              style: TextStyle(
-                                fontFamily: 'Poppins',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                    ),
+                        if (isPartner) {
+                          final offerDetails = {
+                            ...widget.args,
+                            'title': title,
+                            'subtitle': subtitle,
+                            'imageUrl': imageUrl,
+                            'id': widget.args['id'] ?? widget.args['_id'],
+                            'pointsCost': effectivePointsCost,
+                            'offerPrice': offerPrice,
+                            'originalPrice': originalPrice,
+                          };
+                          Navigator.of(context).pushNamed(
+                            'partnerRedemption',
+                            arguments: offerDetails,
+                          );
+                        } else if (fetchedShop != null) {
+                          Navigator.of(context).pushNamed(
+                            'shopDetail',
+                            arguments: fetchedShop,
+                          );
+                        } else if (partnerId.isNotEmpty) {
+                          _navigateToShop(partnerId);
+                        } else {
+                          ToastService().showToast(
+                            context,
+                            'No shop found for this offer.',
+                            type: ToastType.error,
+                          );
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF6155F5),
+                  disabledBackgroundColor: const Color(
+                    0xFF6155F5,
+                  ).withValues(alpha: 0.5),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-              ],
+                child: (isRedeeming || isNavigatingToShop)
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Colors.white,
+                          ),
+                        ),
+                      )
+                    : Text(
+                        isPartner
+                            ? 'Initiate Redemption'
+                            : 'Redeem at Shop',
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+              ),
             ),
           ),
         ],
